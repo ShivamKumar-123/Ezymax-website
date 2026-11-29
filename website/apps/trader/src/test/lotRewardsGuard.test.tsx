@@ -18,7 +18,8 @@ import cycle2 from '@/test/fixtures/lot-rewards-cycle2.json';
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
 
 const CYCLE1 = ['29 November', '19 December', '19 Dec', '2026-11-29', '2026-12-19', 'cycle 1', 'Cycle 1'];
-const CYCLE2 = ['20 December', '9 January', '9 Jan', '2026-12-20', '2027-01-09', 'cycle 2', 'Cycle 2'];
+// cycle 1's own payout day is 20 December (derived, the day after its window), so the cycle-2 START is checked as the kicker writes it
+const CYCLE2 = ['LIVE · 20 December', '9 January', '9 Jan', '2026-12-20', '2027-01-09', 'cycle 2', 'Cycle 2'];
 
 async function surfaces(fixture: unknown): Promise<string> {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => fixture }));

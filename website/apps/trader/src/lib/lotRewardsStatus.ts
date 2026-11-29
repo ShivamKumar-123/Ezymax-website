@@ -85,7 +85,7 @@ export const CLOSED_MESSAGE = 'Lot Rewards is currently closed — the next cycl
 
 /* ── dates: one formatter for every surface ─────────────────────────────── */
 
-/** The server-time calendar date of a cycle instant ("2026-12-19T23:59:59+03:00" → that day), as a UTC noon Date. */
+/** The server-time calendar date of a cycle instant ("YYYY-MM-DDT23:59:59+03:00" → that day), as a UTC noon Date. */
 function cycleDay(iso: string | undefined): Date | null {
   if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return null;
   const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
