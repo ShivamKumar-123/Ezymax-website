@@ -74,11 +74,13 @@ def fresh_run(ops: Ops, tag: str, now: datetime) -> pathlib.Path:
     return d
 
 
-def post_credits(ops: Ops, paid: list[dict], cap: D, execute: bool, note: str) -> list[dict]:
+def post_credits(ops: Ops, paid: list[dict], cap: D, execute: bool, note: str, key_fn=key_for) -> list[dict]:
+    """One credit per row through the idempotent wallet path. `key_fn` builds the idempotency key (the live test
+    uses its own suffix so it can never collide with a real reward)."""
     results, posted = [], D("0")
     for r in paid:
         amt = D(r["reward_usd"]).quantize(D("0.01"))
-        key = key_for(r["user_id"])
+        key = key_fn(r["user_id"])
         row = {"user_id": r["user_id"], "tier": r.get("tier", ""), "tier_reached": r.get("tier_reached", ""), "reward_usd": f"{amt:.2f}", "completed_at": r.get("last_qualifying_close", ""), "allocation": "paid", "cumulative_usd": r.get("cumulative_usd", ""), "idempotency_key": key, "status": "", "http": "", "detail": "", "posted_at": "", "rules_version": r.get("rules_version", "")}
         if posted + amt > cap:  # the code-level ceiling, independent of allocate()
             row.update(status="over_cap_not_posted")
@@ -88,16 +90,21 @@ def post_credits(ops: Ops, paid: list[dict], cap: D, execute: bool, note: str) -
             row.update(status="dry_run")
             results.append(row)
             continue
+        # the wallet answers a known key with the stored transfer (200, `txn_id`); a POST with a known key and the
+        # same body replays it (200, `replayed: true`) - both mean "already booked", never a second credit
         st, found = wallet_lookup(key)
-        if st == 200 and found and found.get("transfer") is not None:
-            row.update(status="already_booked", http=str(st), detail="key found before posting")
+        if st == 200 and found and found.get("txn_id") is not None:
+            row.update(status="already_booked", http=str(st), detail=f"key found before posting: txn {found.get('txn_id')} at {found.get('created_at')}")
             results.append(row)
             posted += amt
             continue
         st, res = wallet_credit(int(r["user_id"]), f"{amt:.2f}", key, note)
         row["http"] = str(st)
-        if 200 <= st < 300:
-            row.update(status="booked", posted_at=datetime.now(UTC).isoformat(timespec="seconds"), detail=str(res.get("transfer", res))[:160])
+        if 200 <= st < 300 and res.get("replayed"):
+            row.update(status="already_booked", detail=f"replayed txn {res.get('txn_id')} at {res.get('created_at')}")
+            posted += amt
+        elif 200 <= st < 300:
+            row.update(status="booked", posted_at=datetime.now(UTC).isoformat(timespec="seconds"), detail=f"txn {res.get('txn_id')} balance {res.get('balance')}")
             posted += amt
         elif st == 409:
             row.update(status="already_booked", detail="409 " + str(res)[:160])
@@ -142,20 +149,9 @@ def main(argv=None):
         amt = D(a.amount)
         if amt > D("1.00"):
             sys.exit("the live test credits at most 1.00")
+        # the live test: exactly one row, its own key suffix (never a real reward's key), one credit at most
         paid = [{"user_id": str(a.only_user), "reward_usd": f"{amt:.2f}", "last_qualifying_close": now.isoformat(), "rules_version": config.RULES_VERSION, "tier": "test", "tier_reached": "test", "cumulative_usd": f"{amt:.2f}"}]
-        results = post_credits(ops, paid, cap, a.execute, "Lot Rewards live test")
-        for r in results:
-            r["idempotency_key"] = key_for(a.only_user) + ":test"
-        # the test uses its own key so it can never collide with a real reward
-        if a.execute:
-            results = []
-            key = key_for(a.only_user) + ":test"
-            st, found = wallet_lookup(key)
-            if st == 200 and found and found.get("transfer") is not None:
-                results.append({"user_id": a.only_user, "reward_usd": f"{amt:.2f}", "idempotency_key": key, "status": "already_booked", "http": str(st), "detail": "key found before posting"})
-            else:
-                st, res = wallet_credit(a.only_user, f"{amt:.2f}", key, "Lot Rewards live test")
-                results.append({"user_id": a.only_user, "reward_usd": f"{amt:.2f}", "idempotency_key": key, "status": "booked" if 200 <= st < 300 else ("already_booked" if st == 409 else "failed"), "http": str(st), "detail": str(res)[:200], "posted_at": datetime.now(UTC).isoformat(timespec="seconds")})
+        results = post_credits(ops, paid, cap, a.execute, "Lot Rewards live test", key_fn=lambda u: key_for(u) + ":test")
         write_rows(ops.root / "payouts_test.csv", results, FIELDS)
         print(json.dumps(results, indent=2))
         return
