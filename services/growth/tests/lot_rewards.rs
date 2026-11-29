@@ -141,5 +141,54 @@ async fn the_public_status_needs_no_token_and_carries_no_client_data() {
     assert_eq!(s, 200, "{body}");
     assert_eq!(body["state"], "running");
     assert!(body.get("history").is_none() && body.get("status").is_none());
+    assert!(body["rules"].is_null(), "no rules text until the runner pushes one");
+    e.drop().await;
+}
+
+#[tokio::test]
+async fn the_runner_pushes_the_rules_text_and_the_public_status_serves_the_live_cycles() {
+    let Some(e) = env().await else { return };
+    let md1 = format!("# Lot Rewards — rules (cycle 1)\n\n**Campaign period.** 29 November 2026 to 19 December 2026.\n{}", "x".repeat(300));
+    let md2 = format!("# Lot Rewards — rules (cycle 2)\n\n**Campaign period.** 20 December 2026 to 9 January 2027. Ezymex may end a cycle early by notice in the Client Area.\n{}", "y".repeat(300));
+    for (n, md) in [(1, &md1), (2, &md2)] {
+        let (s, body) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/rules").json(&json!({"n": n, "rulesMd": md, "rulesVersion": "cycle-1-rules-v1", "configHash": "d589602c8b69"})).send().await.unwrap()).await;
+        assert_eq!(s, 200, "{body}");
+        assert_eq!(body["rules"]["n"], n);
+    }
+    // a too-short text is refused; a re-push of the same text keeps publishedAt
+    let (s, _) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/rules").json(&json!({"n": 3, "rulesMd": "short", "rulesVersion": "v", "configHash": "h"})).send().await.unwrap()).await;
+    assert_eq!(s, 422);
+    let (_, first) = v(e.http.get(format!("{}/public/lot-rewards", e.base)).send().await.unwrap()).await;
+    assert_eq!(first["rules"]["n"], 1, "no cycle block yet: cycle 1");
+    assert_eq!(first["rules"]["md"].as_str().unwrap(), format!("{}\n", md1.trim_end()));
+    let (s, _) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/rules").json(&json!({"n": 1, "rulesMd": md1, "rulesVersion": "cycle-1-rules-v1", "configHash": "d589602c8b69"})).send().await.unwrap()).await;
+    assert_eq!(s, 200);
+    let (_, again) = v(e.http.get(format!("{}/public/lot-rewards", e.base)).send().await.unwrap()).await;
+    assert_eq!(again["rules"]["publishedAt"], first["rules"]["publishedAt"]);
+    // the runner rolls to cycle 2: the public text follows the cycle block
+    let (s, _) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/status").json(&json!({"cycle": {"n": 2, "start": "2026-12-20T00:00:00+03:00", "end": "2027-01-09T23:59:59+03:00", "rulesVersion": "cycle-1-rules-v1", "allowEarlyClose": true}})).send().await.unwrap()).await;
+    assert_eq!(s, 200);
+    let (_, body) = v(e.http.get(format!("{}/public/lot-rewards", e.base)).send().await.unwrap()).await;
+    assert_eq!(body["rules"]["n"], 2);
+    assert!(body["rules"]["md"].as_str().unwrap().contains("end a cycle early"));
+    assert_eq!(body["rules"]["configHash"], "d589602c8b69");
+    e.drop().await;
+}
+
+#[tokio::test]
+async fn the_back_office_clears_a_pause_with_an_audit_row_and_readers_cannot() {
+    let Some(e) = env().await else { return };
+    let (s, _) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/status").json(&json!({"status": {"paused": true, "pausedReason": "payout: the two finance.csv runs differ"}})).send().await.unwrap()).await;
+    assert_eq!(s, 200);
+    let (s, _) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/pause", "viewer").json(&json!({"reason": "no"})).send().await.unwrap()).await;
+    assert_eq!(s, 403);
+    let (s, body) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/pause", "admin").json(&json!({"reason": "mismatch understood: export timing; re-run"})).send().await.unwrap()).await;
+    assert_eq!(s, 200, "{body}");
+    assert!(body["pauseClearedAt"].is_string());
+    assert!(body["pauseClearedBy"].as_str().unwrap().contains("staff:7"));
+    assert_eq!(body["status"]["paused"], true, "the status stays paused until the runner's next run removes the file");
+    let rows = e.audit_rows("lot_rewards.pause_cleared").await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].1.as_deref(), Some("mismatch understood: export timing; re-run"));
     e.drop().await;
 }

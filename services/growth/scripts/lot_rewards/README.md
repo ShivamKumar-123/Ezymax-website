@@ -1,5 +1,7 @@
 # Lot Rewards — cycle-1 runner (Phase A)
 
+> Operations as deployed (crons, state machine, roll, tripwire, PAUSE, deploy, rollback): **[RUNBOOK.md](RUNBOOK.md)**.
+
 The "Lot Rewards" volume campaign, run by hand for cycle 1: a client who closes enough *qualifying* lots (and enough
 qualifying trades, on 3+ symbols) inside their own 21-day window receives the reward for the highest tier reached.
 Design and calibration: `client-reports/Ezymex-volume-campaign-design.md` (sections 2–6). This folder is the

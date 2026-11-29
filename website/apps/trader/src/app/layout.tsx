@@ -9,7 +9,7 @@ import RevealRoot, { REVEAL_BOOT } from '@/components/motion/RevealRoot';
 import CampaignForwarder from '@/components/util/CampaignForwarder';
 import OfferPopup from '@/components/util/OfferPopup';
 import { BRAND_NAME, BRAND_SUPPORT_EMAIL, SITE_URL } from '@/lib/brand';
-import { getLotRewardsStatus, isLotRewardsOpen, liveUntil } from '@/lib/lotRewardsStatus';
+import { getLotRewardsStatus, navProps } from '@/lib/lotRewardsStatus';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist', display: 'swap' });
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap', preload: false });
@@ -72,8 +72,7 @@ const SITE_LD = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const lr = await getLotRewardsStatus();
-  const lotRewards = { open: isLotRewardsOpen(lr), note: liveUntil(lr) };
+  const lotRewards = navProps(await getLotRewardsStatus());
   return (
     <html
       lang="en"

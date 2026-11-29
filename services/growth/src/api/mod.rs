@@ -58,6 +58,8 @@ pub fn router(st: AppState) -> Router {
         .route("/v1/growth/admin/lot-rewards", get(lot_rewards::get))
         .route("/v1/growth/admin/lot-rewards/state", put(lot_rewards::put_state))
         .route("/v1/growth/admin/lot-rewards/status", put(lot_rewards::put_status))
+        .route("/v1/growth/admin/lot-rewards/rules", put(lot_rewards::put_rules))
+        .route("/v1/growth/admin/lot-rewards/pause", put(lot_rewards::clear_pause))
         .route("/v1/growth/admin/lot-rewards/cycles", post(lot_rewards::post_cycle))
         .route("/v1/growth/admin/tiers", get(admin::get_tiers).put(admin::put_tiers))
         .route("/v1/growth/admin/rules", get(admin::rules).post(admin::create_rule))

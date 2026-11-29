@@ -1,14 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { CalendarClock, CircleDollarSign, Flag, PauseCircle, Power, RefreshCw, Users } from "lucide-react";
+import { AlertTriangle, CalendarClock, CircleDollarSign, Flag, PauseCircle, Power, RefreshCw, Users } from "lucide-react";
 import { Button, Card, Chip, DataTable, KpiCard, PageHeader, type Column } from "@ezymex/ui";
 import { Pager, TableSkeleton, useApi, when } from "@/components/live/kit";
 import { M, mkSend } from "./api";
 import { MkError, ReadOnlyNote, int, usd, useAction, usePerms } from "./kit";
 
 /* The owner's switch for Lot Rewards (services/growth: lot_rewards). The qualifying rules are frozen per cycle in the
- * runner; this page only moves the state and shows what the runner reports. */
+ * runner; this page only moves the state, clears a PAUSE, and shows what the runner reports after every run. */
 
 export type LotRewardsState = "running" | "closing" | "closed_now" | "closed";
 export type LotRewards = {
@@ -16,8 +16,30 @@ export type LotRewards = {
   changedAt: string;
   changedBy: string;
   closedNowAt: string | null;
+  pauseClearedAt: string | null;
+  pauseClearedBy: string | null;
   cycle: { n?: number; start?: string; end?: string; rulesVersion?: string; allowEarlyClose?: boolean };
-  status: { day?: number; enrolled?: number; active?: number; completers?: number; poolUsed?: number; poolCap?: number; nextPayout?: string; nextCycleStart?: string; paused?: boolean; pausedReason?: string; realisedCoverLastCycle?: number | null; updatedAt?: string };
+  status: {
+    day?: number;
+    enrolled?: number;
+    active?: number;
+    completers?: number;
+    poolUsed?: number;
+    poolCap?: number;
+    nextPayout?: string;
+    nextCycleStart?: string;
+    paused?: boolean;
+    pausedReason?: string | null;
+    realisedCoverLastCycle?: number | null;
+    realisedCover?: number | null;
+    tripwire?: { rewardsUsd?: number; feeRevenueUsd?: number; maxShare?: number; result?: string } | null;
+    lastSuccessfulRun?: string | null;
+    lastError?: string | null;
+    lastErrorAt?: string | null;
+    warnings?: string[];
+    websiteCheck?: { ok?: boolean; checkedAt?: string; detail?: string } | null;
+    updatedAt?: string;
+  };
   history: { n: number; startsAt: string; endsAt: string; rulesVersion: string; enrolled: number; completers: number; paidUsd: number; revenueFeeUsd: number | null; realisedCover: number | null; closedAt: string }[];
 };
 
@@ -29,8 +51,11 @@ const STATE: Record<LotRewardsState, { label: string; tone: "up" | "warn" | "dow
 };
 
 const EARLY_CLOSE_CLAUSE = "Ezymex may end a cycle early by notice in the Client Area; tiers reached before the end time are paid in full; nothing counts after it.";
+const STALE_HOURS = 26;
 
 const day = (iso?: string) => (iso ? when(iso).slice(0, 11) : "—");
+const hoursSince = (iso?: string | null) => (iso ? (Date.now() - new Date(iso).getTime()) / 3_600_000 : null);
+const cover = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v.toFixed(1)}×`);
 
 export function LiveLotRewards() {
   const perms = usePerms();
@@ -42,6 +67,10 @@ export function LiveLotRewards() {
   const cy = d?.cycle ?? {};
   const endDay = cy.end ? day(cy.end) : "—";
   const payoutDay = st.nextPayout ? day(st.nextPayout) : "—";
+  const n = cy.n ?? "—";
+  const ageH = hoursSince(st.lastSuccessfulRun);
+  const stale = ageH !== null ? ageH > STALE_HOURS : !st.lastSuccessfulRun;
+  const pauseClearPending = !!(st.paused && d?.pauseClearedAt && (!st.updatedAt || new Date(d.pauseClearedAt) > new Date(st.updatedAt)));
 
   const move = (state: LotRewardsState, title: string, description: React.ReactNode, confirmLabel: string, success: string) =>
     act.ask({
@@ -61,6 +90,17 @@ export function LiveLotRewards() {
     move("running", d?.state === "closed" ? "Start a new Lot Rewards cycle" : "Keep Lot Rewards running", d?.state === "closed" ? <>A fresh 21-day cycle starts at the next 00:00 server time with the same frozen rules: new enrolment, fresh pool. No e-mail is sent.</> : <>The scheduled close is cancelled: cycles keep rolling over by themselves every 21 days.</>, d?.state === "closed" ? "Start new cycle" : "Keep running", d?.state === "closed" ? "A new cycle starts at the next 00:00 server time" : "Lot Rewards keeps running");
   const closeNow = () =>
     move("closed_now", "Close Lot Rewards now", <>Counting <b>freezes at the moment you confirm</b> (server time is recorded). Tiers already reached are paid at the next payout run; no new enrolments; the public page, post and banner switch to “closed” immediately. The published rules allow this: <i>{EARLY_CLOSE_CLAUSE}</i></>, "Close now", "Lot Rewards closed; reached tiers are paid at the next payout run");
+  const clearPause = () =>
+    act.ask({
+      title: "Clear the PAUSE",
+      description: <>The runner stopped itself: <b>{st.pausedReason || "no reason recorded"}</b>. No money moves while the PAUSE is present. Clearing it tells the runner to remove its PAUSE on its next run (00:30 server time) and continue: counting, prompts and, if a payout was due, the payout — with its double-run match, tripwire and cap again. Write down what was checked.</>,
+      confirmLabel: "Clear PAUSE",
+      confirmVariant: "ember",
+      note: "required",
+      run: (note: string) => mkSend("lot-rewards/pause", { reason: note }, "PUT"),
+      success: "PAUSE will be cleared by the runner on its next run",
+      onDone: reload,
+    });
 
   const cols: Column<LotRewards["history"][number]>[] = [
     { key: "n", header: "Cycle", cell: (r) => <span className="font-mono text-[12px]">#{r.n}</span> },
@@ -70,7 +110,7 @@ export function LiveLotRewards() {
     { key: "c", header: "Completers", align: "right", cell: (r) => <span className="k-num">{int(r.completers)}</span> },
     { key: "p", header: "Paid", align: "right", cell: (r) => <span className="k-num">{usd(r.paidUsd)}</span> },
     { key: "f", header: "Fee revenue", align: "right", cell: (r) => <span className="k-num text-fg-2">{usd(r.revenueFeeUsd)}</span> },
-    { key: "k", header: "Realised cover", align: "right", cell: (r) => <span className="k-num">{r.realisedCover === null || r.realisedCover === undefined ? "—" : `${r.realisedCover.toFixed(1)}×`}</span> },
+    { key: "k", header: "Realised cover", align: "right", cell: (r) => <span className="k-num">{cover(r.realisedCover)}</span> },
   ];
 
   return (
@@ -90,20 +130,60 @@ export function LiveLotRewards() {
         <TableSkeleton />
       ) : (
         <div className={loading ? "opacity-90" : undefined}>
+          {st.paused && (
+            <Card className="mb-4 border-down/40 bg-down/[0.06] px-5 py-4 sm:px-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <PauseCircle className="mt-0.5 size-5 shrink-0 text-down" />
+                  <div>
+                    <div className="text-[14px] font-semibold text-down">PAUSED — the runner stopped itself. No money moves while this is present.</div>
+                    <div className="mt-1 text-[13px] text-fg-2">Reason: {st.pausedReason || "not recorded"}</div>
+                    <div className="mt-1 text-[12px] text-fg-3">
+                      {pauseClearPending ? <>Clear requested {when(d.pauseClearedAt!)} by {d.pauseClearedBy}; the runner removes the PAUSE on its next run (00:30 server time).</> : <>Clearing it here is audited; the runner continues on its next run and catches up what it missed.</>}
+                    </div>
+                  </div>
+                </div>
+                {perms.write && !pauseClearPending && (
+                  <Button variant="ember" onClick={clearPause}>
+                    Clear PAUSE
+                  </Button>
+                )}
+              </div>
+            </Card>
+          )}
+          {!st.paused && (stale || st.lastError) && (
+            <Card className="mb-4 border-warn/40 bg-warn/[0.06] px-5 py-3 sm:px-6">
+              <div className="flex items-start gap-3 text-[13px]">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" />
+                <div>
+                  {stale && <div className="font-medium text-warn">No successful run in the last {STALE_HOURS} hours{st.lastSuccessfulRun ? ` (last ${when(st.lastSuccessfulRun)})` : " (none reported yet)"}.</div>}
+                  {st.lastError && <div className="text-fg-2">Last error{st.lastErrorAt ? ` ${when(st.lastErrorAt)}` : ""}: {st.lastError}. The next run catches up by itself (enrolment, prompts, payout, website check are idempotent).</div>}
+                </div>
+              </div>
+            </Card>
+          )}
+          {!!st.warnings?.length && (
+            <Card className="mb-4 border-warn/40 bg-warn/[0.06] px-5 py-3 sm:px-6">
+              <ul className="list-disc pl-5 text-[13px] text-fg-2">
+                {st.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
           <Card className="px-5 py-5 sm:px-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="text-[16px] font-semibold">Lot Rewards</span>
                   <Chip tone={STATE[d.state].tone}>● {STATE[d.state].label}</Chip>
-                  {st.paused && (
-                    <Chip tone="down">
-                      <PauseCircle className="size-3.5" /> Paused by system{st.pausedReason ? ` — ${st.pausedReason}` : ""}
-                    </Chip>
-                  )}
+                  <Chip tone={st.paused ? "down" : stale ? "warn" : "neutral"}>
+                    Last run {st.lastSuccessfulRun ? when(st.lastSuccessfulRun) : "—"}
+                  </Chip>
                 </div>
                 <div className="mt-2 text-[13px] text-fg-2">
-                  Cycle {cy.n ?? "—"} · {day(cy.start)} – {day(cy.end)} · day {st.day ?? "—"} of 21 · rules <span className="font-mono text-[12px]">{cy.rulesVersion ?? "—"}</span>
+                  Cycle {n} · {day(cy.start)} – {day(cy.end)} · day {st.day ?? "—"} of 21 · rules <span className="font-mono text-[12px]">{cy.rulesVersion ?? "—"}</span>
                 </div>
                 <div className="mt-1 text-[12.5px] text-fg-3">
                   {d.state === "running" && <>Next payout {payoutDay} · next cycle starts {st.nextCycleStart ? day(st.nextCycleStart) : payoutDay} automatically</>}
@@ -112,6 +192,7 @@ export function LiveLotRewards() {
                   {d.state === "closed" && <>Nothing runs. Switching to Running starts a fresh cycle at the next 00:00 server time.</>}
                   {" · "}changed {when(d.changedAt)} by {d.changedBy}
                   {st.updatedAt && <> · status from the runner {when(st.updatedAt)}</>}
+                  {st.websiteCheck && <> · ezymex.com check {st.websiteCheck.ok ? "ok" : `FAILED: ${st.websiteCheck.detail ?? ""}`}{st.websiteCheck.checkedAt ? ` (${when(st.websiteCheck.checkedAt)})` : ""}</>}
                 </div>
               </div>
               {perms.write ? (
@@ -155,12 +236,19 @@ export function LiveLotRewards() {
             <KpiCard label="Enrolled" icon={<Users />} value={<span className="k-num">{int(st.enrolled)}</span>} chip={`${int(st.active)} active (≥ 1 qualifying trade)`} />
             <KpiCard label="Completers so far" icon={<Flag />} value={<span className="k-num">{int(st.completers)}</span>} chip="highest tier reached counts" delay={0.04} />
             <KpiCard label="Pool used" icon={<CircleDollarSign />} value={<span className="k-num">{usd(st.poolUsed ?? 0)}</span>} chip={`of ${usd(st.poolCap ?? 0)}`} delay={0.08} />
-            <KpiCard label="Realised cover (last cycle)" icon={<CalendarClock />} value={<span className="k-num">{st.realisedCoverLastCycle === null || st.realisedCoverLastCycle === undefined ? "—" : `${st.realisedCoverLastCycle.toFixed(1)}×`}</span>} chip="fee revenue ÷ rewards paid" delay={0.12} />
+            <KpiCard
+              label={st.realisedCover !== null && st.realisedCover !== undefined ? "Realised cover (this cycle)" : "Realised cover (last cycle)"}
+              icon={<CalendarClock />}
+              value={<span className="k-num">{cover(st.realisedCover ?? st.realisedCoverLastCycle)}</span>}
+              chip={st.tripwire?.result ? `tripwire ${st.tripwire.result}: rewards ${usd(st.tripwire.rewardsUsd)} vs fee revenue ${usd(st.tripwire.feeRevenueUsd)} (max ${Math.round((st.tripwire.maxShare ?? 0.6) * 100)}%)` : "fee revenue ÷ rewards paid"}
+              chipTone={st.tripwire?.result === "refused" ? "down" : "neutral"}
+              delay={0.12}
+            />
           </div>
 
           <Card className="mt-4 px-4 py-5 sm:px-6">
             <div className="mb-3 text-[14px] font-semibold">Cycle history</div>
-            <DataTable columns={cols} rows={d.history.slice((page - 1) * 25, page * 25)} dense rowKey={(r) => String(r.n)} empty={<div className="py-8 text-center text-[12.5px] text-fg-3">No closed cycle yet. Cycle 1 closes on {endDay}.</div>} />
+            <DataTable columns={cols} rows={d.history.slice((page - 1) * 25, page * 25)} dense rowKey={(r) => String(r.n)} empty={<div className="py-8 text-center text-[12.5px] text-fg-3">No closed cycle yet. Cycle {n} closes on {endDay}.</div>} />
             <Pager page={page} perPage={25} total={d.history.length} onPage={setPage} />
           </Card>
         </div>

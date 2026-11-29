@@ -21,16 +21,18 @@ END = 21  # cycle 1: 21 days
 
 class StateMatrix(unittest.TestCase):
     def test_running_counts_enrols_prompts_and_rolls_after_the_end(self):
+        d7, d10, d17 = frozenset({"day7_active_share"}), frozenset({"day7_active_share", "prompts_day10"}), frozenset({"day7_active_share", "prompts_day10", "prompts_day17"})
         self.assertEqual(plan("running", 1, END), ["count", "enrol"])
         self.assertEqual(plan("running", 7, END), ["count", "enrol", "day7_active_share"])
-        self.assertEqual(plan("running", 10, END), ["count", "enrol", "prompts_day10"])
-        self.assertEqual(plan("running", 17, END), ["count", "enrol", "prompts_day17"])
-        self.assertEqual(plan("running", 21, END), ["count", "enrol"])
-        self.assertEqual(plan("running", 22, END), ["count", "payout", "close", "roll"])
+        self.assertEqual(plan("running", 10, END, done=d7), ["count", "enrol", "prompts_day10"])
+        self.assertEqual(plan("running", 17, END, done=d10), ["count", "enrol", "prompts_day17"])
+        self.assertEqual(plan("running", 21, END, done=d17), ["count", "enrol"])
+        self.assertEqual(plan("running", 22, END, done=d17), ["count", "payout", "close", "roll"])
+        self.assertEqual(plan("running", 22, END), ["count", "payout", "close", "roll"], "nothing in-window is sent after the end, done or not")
 
     def test_closing_runs_the_cycle_to_its_end_then_closes_the_switch_and_starts_nothing(self):
         self.assertEqual(plan("closing", 5, END), ["count", "enrol"])
-        self.assertEqual(plan("closing", 10, END), ["count", "enrol", "prompts_day10"])
+        self.assertEqual(plan("closing", 10, END, done=frozenset({"day7_active_share"})), ["count", "enrol", "prompts_day10"])
         self.assertEqual(plan("closing", 22, END), ["count", "payout", "close", "set_closed"])
         self.assertNotIn("roll", plan("closing", 22, END))
 
@@ -48,7 +50,7 @@ class StateMatrix(unittest.TestCase):
 
     def test_api_unreachable_keeps_counting_never_pays_closes_or_starts(self):
         self.assertEqual(plan(None, 5, END), ["count", "enrol", "warn_api"])
-        self.assertEqual(plan(None, 10, END), ["count", "enrol", "prompts_day10", "warn_api"])
+        self.assertEqual(plan(None, 10, END, done=frozenset({"day7_active_share"})), ["count", "enrol", "prompts_day10", "warn_api"])
         self.assertEqual(plan(None, 22, END), ["count", "warn_api"])
         self.assertEqual(plan(None, 30, END, cycle_closed=True), [])
 
@@ -57,7 +59,10 @@ class StateMatrix(unittest.TestCase):
             plan("paused", 1, END)
 
     def test_actions_fire_on_the_right_days_and_catch_up_after_the_end(self):
-        fired = {d: actions_for(d, END) for d in range(1, 26)}
+        fired, done = {}, set()
+        for d in range(1, 26):
+            fired[d] = actions_for(d, END, frozenset(done))
+            done |= {a for a in fired[d] if a.startswith(("day7", "prompts"))}
         self.assertEqual(fired[7], ["day7_active_share"])
         self.assertEqual(fired[10], ["prompts_day10"])
         self.assertEqual(fired[17], ["prompts_day17"])
@@ -80,7 +85,7 @@ class Cycles(unittest.TestCase):
         self.assertEqual(c2.rulesVersion, "cycle-1-rules-v1")
         self.assertTrue(c2.allowEarlyClose)
         self.assertEqual(c2.dir, "cycles/2")
-        self.assertIsNone(c2.postId)
+        self.assertEqual((c2.postId, c2.bannerId), (3, 4), "the Client Area post and banner are reused: content replaced")
         self.assertEqual((c2.end_day() - c2.start_day()).days + 1, 21)
         c3 = next_cycle(c2)
         self.assertEqual((c3.n, c3.start), (3, "2027-01-10T00:00:00+03:00"))

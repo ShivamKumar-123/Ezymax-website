@@ -1,5 +1,6 @@
 //! Lot Rewards: the owner's switch (Back Office), the runner's status feed (internal token) and a tokenless public
-//! status for the marketing site. No qualifying rule lives here - those are frozen per cycle in the runner.
+//! status for the marketing site (with the live cycle's published rules text, which the runner pushes). No
+//! qualifying rule lives here - those are frozen per cycle in the runner.
 //!
 //! States: `running` (cycles roll over by themselves), `closing` (the current cycle finishes and pays, no new one
 //! starts), `closed_now` (counting froze at `closedNowAt`; reached tiers are paid at the next payout run), `closed`
@@ -38,8 +39,24 @@ fn row_json(r: &sqlx::postgres::PgRow) -> Value {
         "closedNowAt": r.get::<Option<DateTime<Utc>>, _>("closed_now_at"),
         "cycle": r.get::<sqlx::types::Json<Value>, _>("cycle").0,
         "status": r.get::<sqlx::types::Json<Value>, _>("status").0,
+        "pauseClearedAt": r.get::<Option<DateTime<Utc>>, _>("pause_cleared_at"),
+        "pauseClearedBy": r.get::<Option<String>, _>("pause_cleared_by"),
         "updatedAt": r.get::<DateTime<Utc>, _>("updated_at"),
     })
+}
+
+/// The published rules text of cycle `n` (None when the runner has not pushed it yet).
+async fn rules(st: &AppState, tenant: &str, n: i64) -> ApiResult<Option<Value>> {
+    let r = sqlx::query("SELECT n, rules_md, rules_version, config_hash, published_at FROM lot_reward_rules WHERE tenant = $1 AND n = $2").bind(tenant).bind(n as i32).fetch_optional(&st.pool).await?;
+    Ok(r.map(|r| {
+        json!({
+            "n": r.get::<i32, _>("n"),
+            "md": r.get::<String, _>("rules_md"),
+            "rulesVersion": r.get::<String, _>("rules_version"),
+            "configHash": r.get::<String, _>("config_hash"),
+            "publishedAt": r.get::<DateTime<Utc>, _>("published_at"),
+        })
+    }))
 }
 
 async fn load(st: &AppState, tenant: &str) -> ApiResult<Value> {
@@ -167,6 +184,63 @@ pub async fn put_status(State(st): State<AppState>, Tenant(tenant): Tenant, Json
 }
 
 #[derive(Deserialize)]
+pub struct RulesBody {
+    n: i32,
+    #[serde(rename = "rulesMd")]
+    rules_md: String,
+    #[serde(rename = "rulesVersion")]
+    rules_version: String,
+    #[serde(rename = "configHash")]
+    config_hash: String,
+}
+
+/// `PUT /v1/growth/admin/lot-rewards/rules` (internal token): the runner stores a cycle's published rules text
+/// (generated from the frozen rules + the cycle's dates). Idempotent; the text is never edited by hand.
+pub async fn put_rules(State(st): State<AppState>, Tenant(tenant): Tenant, Json(b): Json<RulesBody>) -> ApiResult<Json<Value>> {
+    if b.n < 1 {
+        return Err(invalid("n", "The cycle number, from 1."));
+    }
+    let md = b.rules_md.trim_end().to_string() + "\n";
+    if md.len() < 200 || md.len() > 60_000 {
+        return Err(invalid("rulesMd", "The full rules text (200 to 60,000 characters)."));
+    }
+    sqlx::query(
+        "INSERT INTO lot_reward_rules (tenant, n, rules_md, rules_version, config_hash) VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (tenant, n) DO UPDATE SET rules_md = EXCLUDED.rules_md, rules_version = EXCLUDED.rules_version, config_hash = EXCLUDED.config_hash, published_at = CASE WHEN lot_reward_rules.rules_md = EXCLUDED.rules_md THEN lot_reward_rules.published_at ELSE now() END",
+    )
+    .bind(&tenant)
+    .bind(b.n)
+    .bind(&md)
+    .bind(b.rules_version.trim())
+    .bind(b.config_hash.trim())
+    .execute(&st.pool)
+    .await?;
+    Ok(Json(json!({"rules": rules(&st, &tenant, b.n as i64).await?})))
+}
+
+#[derive(Deserialize)]
+pub struct PauseBody {
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+/// `PUT /v1/growth/admin/lot-rewards/pause` (write): the Back Office clears the runner's PAUSE. The mark is the
+/// instant; the runner removes its PAUSE file on its next run when the mark is newer than the file, and only then
+/// does anything (including money) move again. Audited.
+pub async fn clear_pause(State(st): State<AppState>, s: StaffCtx, Json(b): Json<PauseBody>) -> ApiResult<Json<Value>> {
+    s.require(ROLES_WRITE)?;
+    let before = load(&st, &s.tenant).await?;
+    let now = Utc::now();
+    let mut tx = st.pool.begin().await?;
+    sqlx::query("UPDATE lot_rewards SET pause_cleared_at = $2, pause_cleared_by = $3, updated_at = $2 WHERE tenant = $1").bind(&s.tenant).bind(now).bind(s.actor().label()).execute(&mut *tx).await?;
+    audit::record(&mut *tx, &s.tenant, &s.actor(), "lot_rewards.pause_cleared", Some(format!("lot_rewards:{}", s.tenant)), Some(json!({"pausedReason": before["status"]["pausedReason"]})), Some(json!({"pauseClearedAt": now})), b.reason.as_deref()).await?;
+    tx.commit().await?;
+    let mut v = load(&st, &s.tenant).await?;
+    v["history"] = json!(history(&st, &s.tenant).await?);
+    Ok(Json(v))
+}
+
+#[derive(Deserialize)]
 pub struct CycleBody {
     n: i32,
     #[serde(rename = "startsAt")]
@@ -217,6 +291,7 @@ pub async fn post_cycle(State(st): State<AppState>, Tenant(tenant): Tenant, Json
 /// headline counts. No client data.
 pub async fn public_status(State(st): State<AppState>) -> ApiResult<Json<Value>> {
     let v = load(&st, "ezymex").await?;
+    let n = v["cycle"]["n"].as_i64().unwrap_or(1);
     Ok(Json(json!({
         "state": v["state"],
         "closedNowAt": v["closedNowAt"],
@@ -224,6 +299,7 @@ pub async fn public_status(State(st): State<AppState>) -> ApiResult<Json<Value>>
         "enrolled": v["status"]["enrolled"],
         "day": v["status"]["day"],
         "updatedAt": v["status"]["updatedAt"],
+        "rules": rules(&st, "ezymex", n).await?,
     })))
 }
 

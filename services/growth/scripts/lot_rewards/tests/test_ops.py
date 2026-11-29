@@ -29,7 +29,10 @@ class DayIndex(unittest.TestCase):
 
     def test_actions_fire_on_the_right_days_and_nowhere_else(self):
         end = day_index(end_date())  # 21
-        fired = {d: actions_for(d, end) for d in range(1, 26)}
+        fired, done = {}, set()  # a run every day: each one-off is recorded the day it fires (progress.json)
+        for d in range(1, 26):
+            fired[d] = actions_for(d, end, frozenset(done))
+            done |= {a for a in fired[d] if a.startswith(("day7", "prompts"))}
         self.assertEqual(fired[7], ["day7_active_share"])
         self.assertEqual(fired[10], ["prompts_day10"])
         self.assertEqual(fired[17], ["prompts_day17"])

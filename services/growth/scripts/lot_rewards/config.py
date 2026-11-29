@@ -136,6 +136,7 @@ OPTIN_MODE = "auto"  # every eligible client is enrolled at CAMPAIGN_START; late
 NOTIFICATIONS = "in-app"  # in-app notifications and dashboard banners only; no email, ever
 PAYOUT_MODE = "auto"  # payout.py --execute from daily.py on CAMPAIGN_END + 1 day, double-run match, cap, idempotent
 PAYOUT_DAY_OFFSET = 1  # days after CAMPAIGN_END (12-20): payout; +2 (12-21): close
+TRIPWIRE_MAX_REWARD_SHARE = D("0.6")  # payout.py refuses (PAUSE) when rewards > 60% of completers' measured fee revenue, on a cap breach, or on zero / missing revenue
 TEST_USER_ID = None  # internal test account for the live test; None = money-path test stays a dry run
 OPTINS_PATH = "/home/ezymex/lot-rewards/optins.csv"
 GATE_0 = "waived-by-operator"  # existing restricted-regions handling and standard risk warning apply unchanged

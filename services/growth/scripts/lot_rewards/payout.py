@@ -8,7 +8,9 @@
 Safety rails, in order:
   1. two fresh exports -> two runs -> the two finance.csv must match byte for byte, else PAUSE and exit 2;
   2. allocation by completion time (last qualifying close) until the pool is used; the rest go to waiting_list.csv;
-  3. code-level ceiling: the total posted can never exceed config.POOL_CAP_USD, whatever the inputs say;
+  3. code-level ceiling: the total posted can never exceed config.POOL_CAP_USD, whatever the inputs say; and the
+     profit tripwire: nothing is posted when the rewards exceed TRIPWIRE_MAX_REWARD_SHARE of the completers'
+     measured fee revenue, the cap, or when that revenue is zero / missing (PAUSE, both numbers logged);
   4. every credit carries the idempotency key growth:lotreward:<user_id>:<campaign start date>; the key is looked
      up first and a booked key is skipped; a 2xx books, a 409 means the key exists with another body (counted as
      booked, flagged); any other non-2xx -> stop, PAUSE, exit 3;
@@ -51,6 +53,36 @@ def allocate(rows: list[dict], cap: D) -> tuple[list[dict], list[dict]]:
             closed = True
             waiting.append({**r, "allocation": "waiting_list", "cumulative_usd": f"{total:.2f}"})
     return paid, waiting
+
+
+def fee_revenue(rows: list[dict]) -> D | None:
+    """The completers' measured fee revenue (booked commission + markup on their executed deals, revenue.py `fee`
+    basis, from finance.csv). None when any completer has no figure: the tripwire then refuses."""
+    total = D("0")
+    for r in rows:
+        v = (r.get("revenue_fee_usd") or "").strip()
+        if not v:
+            return None
+        total += D(v)
+    return total
+
+
+def tripwire(rewards: D, fee: D | None, cap: D, max_share: D) -> tuple[bool, str, dict]:
+    """The profit tripwire, checked before any credit is posted: refuse when the rewards to pay exceed
+    `max_share` of the completers' measured fee revenue, when they exceed the pool cap, or when the revenue is zero
+    or missing. Nothing to pay always passes. Returns (ok, reason, numbers)."""
+    numbers = {"rewards_usd": f"{rewards:.2f}", "fee_revenue_usd": f"{fee:.2f}" if fee is not None else None, "pool_cap_usd": f"{cap:.2f}", "max_share": f"{max_share}", "realised_cover": f"{(fee / rewards):.2f}" if fee is not None and rewards > 0 else None}
+    if rewards <= 0:
+        return True, "nothing to pay", numbers
+    if rewards > cap:
+        return False, f"rewards ${rewards:.2f} exceed the pool cap ${cap:.2f}", numbers
+    if fee is None:
+        return False, "fee revenue missing (NULL) for at least one completer", numbers
+    if fee <= 0:
+        return False, f"fee revenue is ${fee:.2f}: zero revenue cannot fund rewards", numbers
+    if rewards > fee * max_share:
+        return False, f"rewards ${rewards:.2f} exceed {max_share * 100:.0f}% of the completers' fee revenue ${fee:.2f} (cover {(fee / rewards):.2f}x, minimum {(1 / max_share):.2f}x)", numbers
+    return True, f"rewards ${rewards:.2f} = {(rewards / fee * 100):.0f}% of fee revenue ${fee:.2f} (cover {(fee / rewards):.2f}x)", numbers
 
 
 def key_for(user_id: int | str) -> str:
@@ -167,15 +199,33 @@ def main(argv=None):
     # 2. allocation by completion time up to the cap
     paid, waiting = allocate(rows, cap)
     write_rows(ops.cdir / "waiting_list.csv", waiting, ["user_id", "tier", "tier_reached", "reward_usd", "last_qualifying_close", "allocation", "cumulative_usd"])
-    # 3-5. post (or show)
+    # 3. the profit tripwire: rewards vs the completers' measured fee revenue, the cap, zero / missing revenue
+    planned = sum(D(r["reward_usd"]) for r in paid)
+    fee = fee_revenue(rows)
+    ok, why, numbers = tripwire(planned, fee, cap, D(str(config.TRIPWIRE_MAX_REWARD_SHARE)))
+    numbers.update({"date": stamp, "result": "pass" if ok else "refused", "reason": why, "completers": len(rows), "paid_rows": len(paid), "waiting": len(waiting)})
+    (ops.cdir / "tripwire.json").write_text(json.dumps(numbers, indent=2) + "\n", encoding="utf-8")
+    # finance.csv of the cycle, with the realised cover recorded on every row
+    fin_fields = list(rows[0].keys()) if rows else ["user_id"]
+    for extra in ("tripwire_rewards_usd", "tripwire_fee_revenue_usd", "realised_cover", "tripwire"):
+        if extra not in fin_fields:
+            fin_fields.append(extra)
+    write_rows(ops.cdir / "finance.csv", [{**r, "tripwire_rewards_usd": numbers["rewards_usd"], "tripwire_fee_revenue_usd": numbers["fee_revenue_usd"] or "", "realised_cover": numbers["realised_cover"] or "", "tripwire": numbers["result"]} for r in rows], fin_fields)
+    ops.log(f"payout tripwire {numbers['result']}: {why}")
+    if not ok:
+        ops.set_pause(f"payout tripwire: {why}")
+        ops.log(f"PAYOUT STOPPED: tripwire refused - rewards ${planned:.2f}, fee revenue {numbers['fee_revenue_usd'] or 'NULL'}, cap ${cap:.2f}; PAUSE written, nothing posted")
+        print(json.dumps(numbers, indent=2))
+        sys.exit(4)
+    # 4-5. post (or show)
     results = post_credits(ops, paid, cap, a.execute, f"Lot Rewards cycle {config.CYCLE_N} ({config.RULES_VERSION})")
     out = ops.cdir / f"payouts_{stamp}{'' if a.execute else '.dry-run'}.csv"
     write_rows(out, results, FIELDS)
     booked = [r for r in results if r["status"] in ("booked", "already_booked")]
     total = sum(D(r["reward_usd"]) for r in booked)
-    summary = {"date": stamp, "execute": a.execute, "completers": len(rows), "paid_rows": len(paid), "waiting": len(waiting), "booked": len(booked), "total_booked_usd": f"{total:.2f}", "pool_cap_usd": f"{cap:.2f}", "failed": [r["user_id"] for r in results if r["status"] == "failed"], "out": str(out), "run_a": run_a.name, "run_b": run_b.name}
+    summary = {"date": stamp, "execute": a.execute, "completers": len(rows), "paid_rows": len(paid), "waiting": len(waiting), "booked": len(booked), "total_booked_usd": f"{total:.2f}", "pool_cap_usd": f"{cap:.2f}", "fee_revenue_usd": numbers["fee_revenue_usd"], "realised_cover": numbers["realised_cover"], "tripwire": numbers["result"], "failed": [r["user_id"] for r in results if r["status"] == "failed"], "out": str(out), "run_a": run_a.name, "run_b": run_b.name}
     print(json.dumps(summary, indent=2))
-    ops.log(f"payout {'EXECUTED' if a.execute else 'dry-run'}: completers {len(rows)}, paid {len(paid)}, waiting {len(waiting)}, booked {len(booked)} = ${total:.2f} of ${cap:.2f}")
+    ops.log(f"payout {'EXECUTED' if a.execute else 'dry-run'}: completers {len(rows)}, paid {len(paid)}, waiting {len(waiting)}, booked {len(booked)} = ${total:.2f} of ${cap:.2f}; fee revenue {numbers['fee_revenue_usd']}, realised cover {numbers['realised_cover'] or 'n/a'}")
     if a.execute and booked:
         st, res = growth_banner({"kind": "banner", "layout": "card", "title": "Lot Rewards — results", "body": f"Cycle {config.CYCLE_N} is complete: {len(booked)} client{'s' if len(booked) != 1 else ''} received a Lot Rewards credit, ${total:.0f} in total. Thank you for trading with Ezymex.", "ctaLabel": "The rules", "ctaUrl": f"/updates/{config.CLIENT_AREA_POST_ID}" if config.CLIENT_AREA_POST_ID else config.PUBLIC_RULES_URL, "imageUrl": None, "tone": "up", "placement": "dashboard", "countries": [], "kyc": ["verified"], "accountTypes": [], "newUsersDays": None, "priority": 10, "dismissible": True, "active": True, "endsAt": None})
         ops.log(f"results banner: {st}")

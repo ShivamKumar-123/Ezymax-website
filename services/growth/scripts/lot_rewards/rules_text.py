@@ -33,7 +33,7 @@ def rules_md(cycle: Cycle, published: date | None = None) -> str:
     if cycle.n == 1:
         footer = f"Rules version `{cycle.rulesVersion}` · config hash `{config.RULES_CONFIG_HASH}` · published 2026-11-29; live from 2026-11-29 00:00 server time by operator decision."
     else:
-        footer = f"Rules version `{cycle.rulesVersion}` · config hash `{config.RULES_CONFIG_HASH}` · cycle {cycle.n} terms published {(published or date.today()).isoformat()}."
+        footer = f"Rules version `{cycle.rulesVersion}` · config hash `{config.RULES_CONFIG_HASH}` · cycle {cycle.n} terms published {(published or cycle.start_day()).isoformat()}."
     return f"""# Lot Rewards — rules (cycle {cycle.n})
 
 **Campaign period.** {long_date(s)}, 00:00:00 to {long_date(e)}, 23:59:59, server time (GMT+3).{clause}

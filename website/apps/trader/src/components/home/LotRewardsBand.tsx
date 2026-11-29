@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { RiskNote } from '@/components/ui/RiskNote';
 import { REGISTER_HREF } from '@/lib/crm';
 import { LOT_REWARDS, TIERS } from '@/content/lotRewards';
-import { CLOSED_MESSAGE, cycleSpan, getLotRewardsStatus, isLotRewardsOpen, liveUntil, type LotRewardsPublic } from '@/lib/lotRewardsStatus';
+import { CLOSED_MESSAGE, formatCycleDates, getLotRewardsStatus, isLotRewardsOpen, type LotRewardsPublic } from '@/lib/lotRewardsStatus';
 
 /* ── Lot Rewards: the live cycle, between the numbers band and Why Ezymex ─── */
 export async function LotRewardsBand() {
@@ -21,6 +21,7 @@ export function LotRewardsBandView({ status }: { status: LotRewardsPublic | null
       </section>
     );
   }
+  const d = formatCycleDates(status?.cycle);
   return (
     <section id="lot-rewards" className="section relative overflow-hidden" aria-labelledby="lot-rewards-title">
       <div aria-hidden className="glow-ember right-[-20%] top-[-10%] h-[80%] w-[55%] opacity-30" />
@@ -28,9 +29,9 @@ export function LotRewardsBandView({ status }: { status: LotRewardsPublic | null
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
           <SectionHead
             id="lot-rewards-title"
-            kicker={`Lot Rewards · ${liveUntil(status)}`}
+            kicker={`Lot Rewards · ${d ? d.liveUntil : 'Live now'}`}
             lines={['Trade. Reach a tier.', <span key="b" className="text-fg-3">Get paid.</span>]}
-            lead={`Close qualifying trades on your live account ${cycleSpan(status)} and reach a lot tier. The reward is credited to your wallet — withdrawable, no strings.`}
+            lead={`Close qualifying trades on your live account ${d ? d.span : 'inside the cycle window'} and reach a lot tier. The reward is credited to your wallet — withdrawable, no strings.`}
           />
           <div className="flex flex-wrap gap-3" data-reveal>
             <Button href={LOT_REWARDS.href} variant="outline">
