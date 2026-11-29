@@ -109,9 +109,10 @@ def enrolled_logins(optins: pathlib.Path | None) -> list[tuple[int, int]]:
 
 
 def engine_account(login: int, user_id: int) -> dict:
-    base, token = os.environ.get("TRADING_URL"), os.environ.get("TRADING_INTERNAL_TOKEN")
-    if not base or not token:
-        sys.exit("TRADING_URL / TRADING_INTERNAL_TOKEN are not set")
+    # the same defaults the growth and IB services use (config.rs): the engine is local unless TRADING_URL says otherwise
+    base, token = os.environ.get("TRADING_URL") or "http://127.0.0.1:8090", os.environ.get("TRADING_INTERNAL_TOKEN")
+    if not token:
+        sys.exit("TRADING_INTERNAL_TOKEN is not set (set -a; . ~/ezymex/.env.local; set +a)")
     req = urllib.request.Request(f"{base.rstrip('/')}/v1/accounts/{login}?user_id={user_id}", headers={"x-ezymex-internal": token, "x-ezymex-tenant": os.environ.get("TENANT_SLUG", "ezymex"), "x-ezymex-user-id": str(user_id), "accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
