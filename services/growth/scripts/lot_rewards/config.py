@@ -1,0 +1,87 @@
+"""The Lot Rewards programme as configured - every number the runner uses, in one place.
+
+Status of each value: CONFIGURED means it is the programme's published rule; CALCULATED means it came out of the
+calibration on 8-29 Nov 2026 live deals (client-reports/Ezymex-volume-campaign-design.md, sections 2 and 4);
+APPROXIMATE means a conversion rate used to express a quote-currency spread in USD.
+
+Nothing here is read from the environment. Changing a value here changes the next run, which is why cycle 1's
+outputs record the config hash they were produced with (run_cycle.py writes it to every CSV header comment).
+"""
+
+from decimal import Decimal as D
+
+# ----------------------------------------------------------------------------------------------- weighting (CONFIGURED)
+FX_MAJORS = frozenset({"EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD"})
+
+# weight by asset class, after the FX major/minor split; 0 = excluded (recorded as reason "instrument")
+WEIGHTS = {
+    "fx-major": D("1.00"),
+    "fx-minor": D("0.80"),
+    "metals": D("0.30"),
+    "indices": D("0.30"),
+    "energies": D("0.30"),
+    "crypto": D("0"),
+    "stocks": D("0"),
+}
+
+# ----------------------------------------------------------------------------------------------- hold (CONFIGURED)
+MIN_HOLD_SECONDS = 1800
+
+# ----------------------------------------------------------------------------------------------- tiers and bands (CONFIGURED)
+# (min lifetime credited deposits USD, min lot, max lot, label) - highest first; a deal outside the band counts 0
+SIZE_BANDS = [
+    (D("5000"), D("1.00"), D("20.00"), "$5,000+"),
+    (D("2000"), D("1.00"), D("5.00"), "$2,000"),
+    (D("500"), D("0.20"), D("3.00"), "$500"),
+    (D("100"), D("0.10"), D("1.00"), "$100"),
+]
+
+# ----------------------------------------------------------------------------------------------- ladder (CONFIGURED)
+# (tier number, qualifying lots, minimum qualifying trades) - lowest first
+LADDER = [
+    (1, D("2"), 3),
+    (2, D("15"), 6),
+    (3, D("40"), 10),
+    (4, D("100"), 15),
+]
+MIN_DISTINCT_SYMBOLS = 3
+EQUITY_FLOOR_PCT = D("0.50")  # of the tier's qualifying deposit, at daily rollover 00:00 server time
+
+# reward per tier by basis; the owner picks the basis (R7: config, not code; default "fee")
+REWARD_BASIS_DEFAULT = "fee"
+REWARDS = {
+    # $13.10 per qualifying lot (CALCULATED, markup + commission) x 3 (aggressive multiple)
+    "fee": {1: D("8.75"), 2: D("65"), 3: D("175"), 4: D("435")},
+    # $28.66 per qualifying lot (CALCULATED, full bid-ask + commission) x 4 (default multiple)
+    "full_spread": {1: D("14"), 2: D("107"), 3: D("287"), 4: D("717")},
+}
+POOL_CAP_USD = None  # [PLACEHOLDER] owner decision; None = no cap applied by the runner (it reports the total instead)
+
+WINDOW_DAYS = 21
+
+# exclusion reasons, in the order they are tested (R2: every zero has one of these)
+REASONS = ("hedged", "hold", "size", "instrument", "window", "equity_floor")
+
+# ----------------------------------------------------------------------------------------------- revenue (CONFIGURED / APPROXIMATE)
+# trading group -> spread group in market-data (groups.spread_group)
+SPREAD_GROUP = {"standard": "standard", "pro": "pro", "vip": "ecn", "cent": "cent", "copy": "standard"}
+# spread_markups as configured on 29 Nov 2026 (points; '*' = group default) - run_cycle.py refreshes these from the DB
+SPREAD_MARKUPS_SNAPSHOT = {
+    "standard": {"*": 10, "XAUUSD": 29},
+    "pro": {"*": 3, "XAUUSD": 14},
+    "ecn": {"*": 0, "XAUUSD": 0},
+    "cent": {"*": 10},
+}
+# USD value of one unit of quote currency, over the calibration window (APPROXIMATE; JPY from the terminal's own quote)
+FX_USD = {
+    "USD": D("1"), "JPY": D("1") / D("158"), "CAD": D("1") / D("1.40"), "CHF": D("1") / D("0.80"), "INR": D("1") / D("84.5"),
+    "AUD": D("0.65"), "NZD": D("0.58"), "GBP": D("1.32"), "EUR": D("1.09"), "SGD": D("0.75"), "HKD": D("0.128"),
+    "MXN": D("0.049"), "ZAR": D("0.055"), "TRY": D("0.029"), "SEK": D("0.092"), "NOK": D("0.091"), "DKK": D("0.146"),
+    "PLN": D("0.25"), "CNH": D("0.139"),
+}
+# calibration results the acceptance test checks against (CALCULATED, design section 2 / 4)
+CALIBRATION_TARGETS = {"qualifying_lots_total": D("271"), "p99": D("143"), "p90": D("3.3"), "median": D("0"), "clients_at_2_lots": 6, "fee_per_qualifying_lot": D("13.10")}
+
+# groups whose accounts never take part (copy/PAMM investors, MAM masters, prop) and the only account kind that does
+EXCLUDED_GROUPS = frozenset({"copy", "copy-netting", "pamm", "mam", "prop"})
+LIVE_KIND = "live"

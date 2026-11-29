@@ -1,0 +1,8 @@
+# exports, cycle outputs and the golden fixtures hold client-level trading data (volumes, times) and the repository
+# is public: none of it is committed. Fixtures live outside the repo (see README, "Acceptance test").
+data/
+out/
+fixtures/
+*.raw.csv
+optins.csv
+__pycache__/
