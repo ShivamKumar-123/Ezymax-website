@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal as D
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from qualify import Context, Deal, SizeBand, is_hedged, next_tier, paused_days_from_equity, qualifying_lots, server_day, tier_for, tier_reached, weight_of  # noqa: E402
+from qualify import Context, Deal, SizeBand, failing_rules, is_hedged, next_tier, paused_days_from_equity, qualifying_lots, server_day, tier_for, tier_reached, weight_of  # noqa: E402
 
 UTC = timezone.utc
 T0 = datetime(2026, 11, 10, 9, 0, tzinfo=UTC)
@@ -143,6 +143,14 @@ class EquityFloor(unittest.TestCase):
         self.assertEqual(server_day(datetime(2026, 11, 10, 20, 59, tzinfo=UTC)), date(2026, 11, 10))
 
 
+class FailingRules(unittest.TestCase):
+    def test_lists_every_failed_rule_in_order(self):
+        bad = deal(volume=D("50"), close_time=T0 + timedelta(minutes=5), symbol="BTCUSD", asset_class="crypto")
+        self.assertEqual(failing_rules(bad, T5K, ctx(hedged=True)), ["hedged", "hold", "size", "instrument"])
+        self.assertEqual(failing_rules(deal(), T5K, ctx()), [])
+        self.assertEqual(qualifying_lots(bad, T5K, ctx(hedged=True)), (D("0"), "hedged"))
+
+
 class Ladder(unittest.TestCase):
     def test_step_down_never_all_or_nothing(self):
         self.assertEqual(tier_reached(D("39.9"), 12, 3), 2)
@@ -155,8 +163,21 @@ class Ladder(unittest.TestCase):
         self.assertEqual(tier_reached(D("15"), 5, 3), 1)  # 15 lots in 5 trades: tier 2 needs 6
         self.assertEqual(tier_reached(D("2"), 2, 3), None)  # 2 lots in 2 trades: tier 1 needs 3
 
-    def test_distinct_symbols_gate(self):
-        self.assertIsNone(tier_reached(D("183"), 27, 2))
+    def test_distinct_symbols_scale_by_tier(self):
+        # tier 1 needs 1 symbol, tier 2 needs 2, tiers 3 and 4 need 3
+        self.assertEqual(tier_reached(D("3"), 9, 1), 1)  # one pair, 3 lots: tier 1 (the old flat rule said None)
+        self.assertEqual(tier_reached(D("20"), 10, 1), 1)  # 20 lots on one pair: tier 2 needs 2 symbols, tier 1 is paid
+        self.assertEqual(tier_reached(D("20"), 10, 2), 2)
+        self.assertEqual(tier_reached(D("50"), 12, 2), 2)  # tier 3 needs 3 symbols
+        self.assertEqual(tier_reached(D("183"), 27, 2), 2)
+        self.assertEqual(tier_reached(D("183"), 27, 3), 4)
+        self.assertEqual(tier_reached(D("183"), 27, 2, require_symbols=False), 4)  # lever_impact switch
+        self.assertEqual(tier_reached(D("183"), 2, 4, require_trades=False), 4)
+
+    def test_the_three_two_symbol_clients_of_the_calibration(self):
+        # 691 (11.1 lots, 31 trades, 2 symbols), 527 (3.0, 9, 2), 149 (2.2, 7, 2): tier 1 under the scaled rule
+        for lots, trades in ((D("11.1"), 31), (D("3.02"), 9), (D("2.18"), 7)):
+            self.assertEqual(tier_reached(lots, trades, 2), 1)
 
     def test_next_tier(self):
         self.assertEqual(next_tier(D("11.1")), (2, D("3.9")))

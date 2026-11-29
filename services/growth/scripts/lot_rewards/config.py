@@ -37,14 +37,16 @@ SIZE_BANDS = [
 ]
 
 # ----------------------------------------------------------------------------------------------- ladder (CONFIGURED)
-# (tier number, qualifying lots, minimum qualifying trades) - lowest first
+# (tier number, qualifying lots, minimum qualifying trades, minimum distinct symbols) - lowest first.
+# Distinct symbols scale with the tier (1 / 2 / 3 / 3, changed 2026-12-01 from a flat 3): at 2 lots there is no
+# single-pair volume to guard against, and the flat rule excluded clients 691, 527 and 149 from tier 1 - the tier
+# whose purpose is visible winners - while preventing no abuse (strict calibration of 8-29 Nov 2026).
 LADDER = [
-    (1, D("2"), 3),
-    (2, D("15"), 6),
-    (3, D("40"), 10),
-    (4, D("100"), 15),
+    (1, D("2"), 3, 1),
+    (2, D("15"), 6, 2),
+    (3, D("40"), 10, 3),
+    (4, D("100"), 15, 3),
 ]
-MIN_DISTINCT_SYMBOLS = 3
 EQUITY_FLOOR_PCT = D("0.50")  # of the tier's qualifying deposit, at daily rollover 00:00 server time
 
 # reward per tier by basis; the owner picks the basis (R7: config, not code; default "fee")
@@ -61,6 +63,8 @@ WINDOW_DAYS = 21
 
 # exclusion reasons, in the order they are tested (R2: every zero has one of these)
 REASONS = ("hedged", "hold", "size", "instrument", "window", "equity_floor")
+# the two ladder rules that act on a client's total rather than on a deal (lever_impact.py reports all eight)
+LADDER_RULES = ("min_trades", "min_symbols")
 
 # ----------------------------------------------------------------------------------------------- revenue (CONFIGURED / APPROXIMATE)
 # trading group -> spread group in market-data (groups.spread_group)

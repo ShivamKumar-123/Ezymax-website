@@ -67,7 +67,7 @@ class Fixture(unittest.TestCase):
         self.assertEqual(f"{sum(D(c['qualifying_lots']) for c in tiered):.1f}", SUMMARY["qualifying_lots_total"])
         self.assertEqual(SUMMARY["qualifying_lots_total"], "251.6")
         self.assertEqual(SUMMARY["fee_per_qualifying_lot"], "13.10")
-        self.assertEqual([LADDER[-1][0]], [4])
+        self.assertEqual([t[0] for t in LADDER], [1, 2, 3, 4])
 
 
 if __name__ == "__main__":

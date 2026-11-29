@@ -131,6 +131,22 @@ published — and is skipped when the files are not present. Phase B's golden te
 published rules" — a one-line correction for the owner to approve, not applied here (the document is not rewritten
 by this task).
 
+## Lever impact table — regenerate after any rule change, review before each cycle's rules are published
+
+```sh
+python3 lever_impact.py --run /tmp/lr/out                                   # a cycle run
+python3 lever_impact.py --run fixtures --stem calibration_2026-11-08        # the golden run
+```
+
+For each rule (`hedged`, `hold`, `size`, `instrument`, `window`, `equity_floor`, `min_trades`, `min_symbols`) and each
+deposit tier: clients affected, qualifying lots the rule alone removes (deals that fail that rule and no other),
+and completions changed (each client's tier re-evaluated with that one rule off, every other rule held). It is what
+each lever *alone* costs in volume and winners — the question to ask before a threshold is changed, and the check
+that a rule is earning its place. The table for 8–29 Nov 2026 (strict) is in the fixtures folder beside the golden
+files; the headline is that `hold` removes 209 of the 251.6 qualifying lots' worth of volume but changes one
+completion, while `min_symbols` at its original flat 3 cost three tier-1 winners and prevented nothing — which is
+why it was scaled by tier on 1 Dec 2026 (config.py).
+
 ## Rules this code holds to
 
 R1 re-run the acceptance test after any change here · R2 every zero has one of the six named reasons · R3 hold is

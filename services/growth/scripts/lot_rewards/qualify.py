@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal as D
 from typing import Iterable, Optional
 
-from config import EQUITY_FLOOR_PCT, FX_MAJORS, LADDER, MIN_DISTINCT_SYMBOLS, MIN_HOLD_SECONDS, REASONS, SIZE_BANDS, WEIGHTS
+from config import EQUITY_FLOOR_PCT, FX_MAJORS, LADDER, MIN_HOLD_SECONDS, REASONS, SIZE_BANDS, WEIGHTS
 
 ZERO = D("0")
 
@@ -108,40 +108,47 @@ def is_hedged(deal: Deal, others: Iterable[Deal]) -> bool:
     return False
 
 
-def qualifying_lots(deal: Deal, tier: Optional[SizeBand], ctx: Context) -> tuple[D, Optional[str]]:
-    """Weighted lots this deal contributes, or (0, reason). Reasons in the published order."""
+def failing_rules(deal: Deal, tier: Optional[SizeBand], ctx: Context) -> list[str]:
+    """Every rule this deal fails, in the published order (empty = it qualifies). The first entry is the reason the
+    client sees; the whole list is what lever_impact.py needs to ask "what would this deal do with one rule off"."""
+    fails = []
     if ctx.hedged:
-        return ZERO, "hedged"
+        fails.append("hedged")
     if hold_seconds(deal) < MIN_HOLD_SECONDS:
-        return ZERO, "hold"
+        fails.append("hold")
     if tier is None or not (tier.min_lot <= deal.volume <= tier.max_lot):
-        return ZERO, "size"
-    w = weight_of(deal.symbol, deal.asset_class, deal.instrument)
-    if w <= ZERO:
-        return ZERO, "instrument"
+        fails.append("size")
+    if weight_of(deal.symbol, deal.asset_class, deal.instrument) <= ZERO:
+        fails.append("instrument")
     opened_inside = ctx.open_anytime or ctx.window_start <= deal.open_time
     if not (opened_inside and ctx.window_start <= deal.close_time <= ctx.window_end):
-        return ZERO, "window"
+        fails.append("window")
     if server_day(deal.close_time) in ctx.paused_days:
-        return ZERO, "equity_floor"
-    return (deal.volume * w).quantize(D("0.0001")), None
+        fails.append("equity_floor")
+    return fails
 
 
-def tier_reached(qualifying_total: D, qualifying_trades: int, distinct_symbols: int) -> Optional[int]:
-    """Highest ladder tier whose lots AND trade count are met (step-down: progress is never wasted). The distinct-
-    symbols rule gates every tier."""
-    if distinct_symbols < MIN_DISTINCT_SYMBOLS:
-        return None
+def qualifying_lots(deal: Deal, tier: Optional[SizeBand], ctx: Context) -> tuple[D, Optional[str]]:
+    """Weighted lots this deal contributes, or (0, reason). Reasons in the published order."""
+    fails = failing_rules(deal, tier, ctx)
+    if fails:
+        return ZERO, fails[0]
+    return (deal.volume * weight_of(deal.symbol, deal.asset_class, deal.instrument)).quantize(D("0.0001")), None
+
+
+def tier_reached(qualifying_total: D, qualifying_trades: int, distinct_symbols: int, require_trades: bool = True, require_symbols: bool = True) -> Optional[int]:
+    """Highest ladder tier whose lots, trade count AND distinct-symbol count are met (step-down: progress is never
+    wasted). Each tier carries its own trade and symbol minimum. The two flags exist for lever_impact.py only."""
     reached = None
-    for tier, lots, trades in LADDER:
-        if qualifying_total >= lots and qualifying_trades >= trades:
+    for tier, lots, trades, symbols in LADDER:
+        if qualifying_total >= lots and (not require_trades or qualifying_trades >= trades) and (not require_symbols or distinct_symbols >= symbols):
             reached = tier
     return reached
 
 
 def next_tier(qualifying_total: D) -> Optional[tuple[int, D]]:
     """The next ladder step above the current total, for the day-10 / day-17 prompts."""
-    for tier, lots, _ in LADDER:
+    for tier, lots, _, _ in LADDER:
         if qualifying_total < lots:
             return tier, lots - qualifying_total
     return None

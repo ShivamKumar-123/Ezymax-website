@@ -39,7 +39,7 @@ from decimal import Decimal as D
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
-from qualify import Context, Deal, SizeBand, hold_seconds, is_hedged, next_tier, paused_days_from_equity, qualifying_lots, server_day, tier_for, tier_reached, weight_of, window_for  # noqa: E402
+from qualify import Context, Deal, SizeBand, failing_rules, hold_seconds, is_hedged, next_tier, paused_days_from_equity, server_day, tier_for, tier_reached, weight_of, window_for  # noqa: E402
 from revenue import Instrument, deal_revenue  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -213,13 +213,14 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
         counted_days = set()
         for d in sorted(mine, key=lambda x: (x.close_time, x.deal_id)):
             ctx = Context(ws, we, hedged=is_hedged(d, mine), paused_days=paused, open_anytime=open_anytime)
-            lots, reason = qualifying_lots(d, tier, ctx)
+            fails = failing_rules(d, tier, ctx)
             w = weight_of(d.symbol, d.asset_class, d.instrument)
+            lots, reason = ((d.volume * w).quantize(D("0.0001")), None) if not fails else (D("0"), fails[0])
             i = inst.get(d.symbol)
             rev = deal_revenue(i, group[d.deal_id], d.volume, comm[d.deal_id], markups) if i else None
             if i and i.quote_ccy not in config.FX_USD:
                 no_rate.add(i.quote_ccy)
-            deal_rows.append({"deal_id": d.deal_id, "user_id": uid, "login": d.login, "symbol": d.symbol, "side": d.side, "open_time": d.open_time.isoformat(), "close_time": d.close_time.isoformat(), "hold_seconds": hold_seconds(d), "raw_lots": f"{d.volume:.4f}", "weight": f"{w:.2f}", "qualifying_lots": f"{lots:.4f}", "exclusion_reason": reason or "", "revenue_fee_usd": f"{rev.fee:.4f}" if rev else "", "revenue_full_usd": f"{rev.full:.4f}" if rev else ""})
+            deal_rows.append({"deal_id": d.deal_id, "user_id": uid, "login": d.login, "symbol": d.symbol, "side": d.side, "open_time": d.open_time.isoformat(), "close_time": d.close_time.isoformat(), "hold_seconds": hold_seconds(d), "raw_lots": f"{d.volume:.4f}", "weight": f"{w:.2f}", "qualifying_lots": f"{lots:.4f}", "exclusion_reason": reason or "", "fails": ";".join(fails), "revenue_fee_usd": f"{rev.fee:.4f}" if rev else "", "revenue_full_usd": f"{rev.full:.4f}" if rev else ""})
             if lots > 0:
                 total += lots
                 trades += 1
