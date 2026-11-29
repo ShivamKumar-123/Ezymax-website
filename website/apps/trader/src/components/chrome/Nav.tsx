@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ArrowUpRight, Download } from 'lucide-react';
 import { EzymexLogo } from '@/components/brand/Logo';
-import { NAV_MORE, NAV_PRIMARY } from '@/content/site';
+import { NAV_MORE, NAV_PRIMARY, type NavLink } from '@/content/site';
 import { LOGIN_HREF, REGISTER_HREF } from '@/lib/crm';
 import { LanguagePicker, LanguageSelect } from '@/components/chrome/LanguagePicker';
 import { ANDROID_APP, PLAY_STORE_URL, RISK_WARNING } from '@/content/facts';
@@ -24,8 +24,17 @@ function useApkLink() {
   return ios ? { href: '/platforms' } : { href: PLAY_STORE_URL, target: '_blank', rel: 'noopener' };
 }
 
-export default function Nav() {
+export type LotRewardsNav = { open: boolean; note: string };
+
+/** NAV_MORE with the Lot Rewards entry following the owner's switch: gone when closed, its note the live cycle's end. */
+export function moreLinks(links: NavLink[], lotRewards?: LotRewardsNav): NavLink[] {
+  if (!lotRewards) return links;
+  return links.filter((l) => l.href !== '/lot-rewards' || lotRewards.open).map((l) => (l.href === '/lot-rewards' ? { ...l, note: lotRewards.note } : l));
+}
+
+export default function Nav({ lotRewards }: { lotRewards?: LotRewardsNav } = {}) {
   const pathname = usePathname();
+  const more_ = moreLinks(NAV_MORE, lotRewards);
   const apk = useApkLink();
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -81,7 +90,7 @@ export default function Nav() {
   }, [more]);
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
-  const moreActive = NAV_MORE.some((l) => isActive(l.href));
+  const moreActive = more_.some((l) => isActive(l.href));
 
   return (
     <>
@@ -146,7 +155,7 @@ export default function Nav() {
               </button>
               {more && (
                 <div className="glass-strong absolute left-1/2 top-[52px] w-[360px] -translate-x-1/2 rounded-3xl p-2">
-                  {NAV_MORE.map((l) => (
+                  {more_.map((l) => (
                     <Link
                       key={l.href}
                       href={l.href}
@@ -237,7 +246,7 @@ export default function Nav() {
         <div aria-hidden className="glow-ember right-[-30%] top-[-10%] h-[60vh] w-[90vw] opacity-40" />
         <nav aria-label="Mobile" className="container-site relative flex min-h-full flex-col gap-10 pb-10 pt-28">
           <ul className="flex flex-col">
-            {[...NAV_PRIMARY, ...NAV_MORE].map((l, i) => (
+            {[...NAV_PRIMARY, ...more_].map((l, i) => (
               <li key={l.href} className="border-b border-white/[0.07]">
                 <Link
                   href={l.href}

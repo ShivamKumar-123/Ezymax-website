@@ -9,6 +9,7 @@ import RevealRoot, { REVEAL_BOOT } from '@/components/motion/RevealRoot';
 import CampaignForwarder from '@/components/util/CampaignForwarder';
 import OfferPopup from '@/components/util/OfferPopup';
 import { BRAND_NAME, BRAND_SUPPORT_EMAIL, SITE_URL } from '@/lib/brand';
+import { getLotRewardsStatus, isLotRewardsOpen, liveUntil } from '@/lib/lotRewardsStatus';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist', display: 'swap' });
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap', preload: false });
@@ -70,7 +71,9 @@ const SITE_LD = {
   publisher: { '@id': `${SITE_URL}/#organization` },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lr = await getLotRewardsStatus();
+  const lotRewards = { open: isLotRewardsOpen(lr), note: liveUntil(lr) };
   return (
     <html
       lang="en"
@@ -87,9 +90,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        <Nav />
+        <Nav lotRewards={lotRewards} />
         <main id="main">{children}</main>
-        <Footer />
+        <Footer lotRewards={lotRewards} />
         <div aria-hidden className="grain" />
         <SmoothScroll />
         <RevealRoot />

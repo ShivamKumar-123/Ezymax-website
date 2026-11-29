@@ -7,7 +7,8 @@ import { CRM_URL, REGISTER_HREF, TRADER_URL } from '@/lib/crm';
 import { Button } from '@/components/ui/Button';
 import { Picture } from '@/components/ui/Picture';
 
-export default function Footer() {
+export default function Footer({ lotRewards }: { lotRewards?: { open: boolean; note: string } } = {}) {
+  const columns = lotRewards ? FOOTER_COLUMNS.map((c) => ({ ...c, links: c.links.filter((l) => l.href !== '/lot-rewards' || lotRewards.open).map((l) => (l.href === '/lot-rewards' ? { ...l, note: lotRewards.note } : l)) })) : FOOTER_COLUMNS;
   return (
     <footer className="relative overflow-hidden bg-black">
       {/* Closing band: a single red beam on black (the image is pure black, so it sits on the footer seamlessly) */}
@@ -65,7 +66,7 @@ export default function Footer() {
             </a>
           </div>
           <nav aria-label="Footer" className="grid grid-cols-2 gap-10 sm:grid-cols-4">
-            {FOOTER_COLUMNS.map((col) => (
+            {columns.map((col) => (
               <div key={col.title}>
                 <h2 className="mb-4 text-[0.72rem] font-medium uppercase tracking-[0.16em] text-fg-3">{col.title}</h2>
                 <ul className="flex flex-col gap-2.5">

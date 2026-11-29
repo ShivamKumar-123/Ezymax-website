@@ -4,9 +4,23 @@ import { Button } from '@/components/ui/Button';
 import { RiskNote } from '@/components/ui/RiskNote';
 import { REGISTER_HREF } from '@/lib/crm';
 import { LOT_REWARDS, TIERS } from '@/content/lotRewards';
+import { CLOSED_MESSAGE, cycleSpan, getLotRewardsStatus, isLotRewardsOpen, liveUntil, type LotRewardsPublic } from '@/lib/lotRewardsStatus';
 
 /* ── Lot Rewards: the live cycle, between the numbers band and Why Ezymex ─── */
-export function LotRewardsBand() {
+export async function LotRewardsBand() {
+  return <LotRewardsBandView status={await getLotRewardsStatus()} />;
+}
+
+export function LotRewardsBandView({ status }: { status: LotRewardsPublic | null }) {
+  if (!isLotRewardsOpen(status)) {
+    return (
+      <section id="lot-rewards" className="section relative overflow-hidden" aria-labelledby="lot-rewards-title">
+        <div className="container-site relative">
+          <SectionHead id="lot-rewards-title" kicker="Lot Rewards · closed" lines={['Lot Rewards is', <span key="b" className="text-fg-3">currently closed.</span>]} lead={CLOSED_MESSAGE} />
+        </div>
+      </section>
+    );
+  }
   return (
     <section id="lot-rewards" className="section relative overflow-hidden" aria-labelledby="lot-rewards-title">
       <div aria-hidden className="glow-ember right-[-20%] top-[-10%] h-[80%] w-[55%] opacity-30" />
@@ -14,9 +28,9 @@ export function LotRewardsBand() {
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
           <SectionHead
             id="lot-rewards-title"
-            kicker={`Lot Rewards · ${LOT_REWARDS.liveUntil}`}
+            kicker={`Lot Rewards · ${liveUntil(status)}`}
             lines={['Trade. Reach a tier.', <span key="b" className="text-fg-3">Get paid.</span>]}
-            lead="Close qualifying trades on your live account between 29 November and 19 December and reach a lot tier. The reward is credited to your wallet — withdrawable, no strings."
+            lead={`Close qualifying trades on your live account ${cycleSpan(status)} and reach a lot tier. The reward is credited to your wallet — withdrawable, no strings.`}
           />
           <div className="flex flex-wrap gap-3" data-reveal>
             <Button href={LOT_REWARDS.href} variant="outline">
