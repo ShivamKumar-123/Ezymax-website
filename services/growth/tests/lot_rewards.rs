@@ -79,7 +79,7 @@ async fn default_is_running_and_the_owner_moves_are_the_published_ones() {
 
     // closed_now without the clause is refused with the reason
     let (s, body) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/state", "admin").json(&json!({"state": "closed_now", "reason": "test"})).send().await.unwrap()).await;
-    assert_eq!(s, 400, "{body}");
+    assert_eq!(s, 422, "{body}");
     assert!(body["error"]["message"].as_str().unwrap_or("").contains("early-termination"), "{body}");
 
     // running -> closing, audited with the reason; closing -> running again
@@ -88,7 +88,7 @@ async fn default_is_running_and_the_owner_moves_are_the_published_ones() {
     assert_eq!(body["state"], "closing");
     assert!(body["changedBy"].as_str().unwrap().contains("staff:7"));
     let (s, _) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/state", "admin").json(&json!({"state": "closed"})).send().await.unwrap()).await;
-    assert_eq!(s, 400, "closing -> closed is the runner's move, not the owner's");
+    assert_eq!(s, 422, "closing -> closed is the runner's move, not the owner's");
     let (s, body) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/state", "admin").json(&json!({"state": "running"})).send().await.unwrap()).await;
     assert_eq!(s, 200, "{body}");
     assert_eq!(body["state"], "running");
@@ -115,7 +115,7 @@ async fn the_runner_feeds_status_and_history_and_the_clause_unlocks_closed_now()
     assert!(body["closedNowAt"].is_string());
     // the owner cannot reopen from closed_now; the runner closes it after the final payout
     let (s, _) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/state", "admin").json(&json!({"state": "running"})).send().await.unwrap()).await;
-    assert_eq!(s, 400);
+    assert_eq!(s, 422);
     let (s, body) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/status").json(&json!({"state": "closed"})).send().await.unwrap()).await;
     assert_eq!(s, 200, "{body}");
     assert_eq!(body["state"], "closed");
