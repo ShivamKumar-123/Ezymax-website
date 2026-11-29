@@ -95,12 +95,15 @@ def psql_rows(url_env: str, sql: str) -> list[dict]:
 
 def enrolled_logins(optins: pathlib.Path | None) -> list[tuple[int, int]]:
     """(login, user_id) of the live accounts to snapshot."""
+    users = []
     if optins and optins.exists():
-        users = sorted({int(r["user_id"]) for r in csv.DictReader(open(optins, encoding="utf-8"))})
-        if not users:
-            return []
+        with open(optins, encoding="utf-8") as f:
+            users = sorted({int(r["user_id"]) for r in csv.DictReader(f) if (r.get("user_id") or "").strip()})
+    if users:
         sql = f"select login, user_id from accounts where kind = 'live' and status = 'active' and user_id in ({','.join(map(str, users))}) order by login"
     else:
+        # no opt-ins yet (file absent or header only): every live login with a deal in the last 21 days, so the
+        # equity history is already there when opt-in opens
         sql = "select a.login, a.user_id from accounts a where a.kind = 'live' and a.status = 'active' and exists (select 1 from deals d where d.login = a.login and d.entry in ('out','out_by') and d.time > now() - interval '21 days') order by a.login"
     return [(int(r["login"]), int(r["user_id"])) for r in psql_rows("TRADING_DATABASE_URL", sql)]
 
