@@ -7,7 +7,11 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal as D
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from qualify import Context, Deal, SizeBand, failing_rules, is_hedged, next_tier, paused_days_from_equity, qualifying_lots, server_day, tier_for, tier_reached, weight_of  # noqa: E402
+from qualify import Context, Deal, SizeBand, Totals, failing_rules, hedge_applies, is_hedged, next_tier, paused_days_from_equity, qualifying_lots, server_day, tier_for, tier_reached, weight_of  # noqa: E402
+
+
+def T(lots, trades, symbols):
+    return Totals(D(str(lots)), trades, symbols)
 
 UTC = timezone.utc
 T0 = datetime(2026, 11, 10, 9, 0, tzinfo=UTC)
@@ -153,36 +157,55 @@ class FailingRules(unittest.TestCase):
 
 class Ladder(unittest.TestCase):
     def test_step_down_never_all_or_nothing(self):
-        self.assertEqual(tier_reached(D("39.9"), 12, 3), 2)
-        self.assertEqual(tier_reached(D("40"), 12, 3), 3)
-        self.assertEqual(tier_reached(D("183"), 27, 4), 4)
-        self.assertEqual(tier_reached(D("1.99"), 5, 3), None)
+        self.assertEqual(tier_reached(T("39.9", 12, 3)), 2)
+        self.assertEqual(tier_reached(T("40", 12, 3)), 3)
+        self.assertEqual(tier_reached(T("183", 27, 4)), 4)
+        self.assertEqual(tier_reached(T("1.99", 5, 3)), None)
 
     def test_min_trades_per_tier(self):
-        self.assertEqual(tier_reached(D("100"), 14, 3), 3)  # 100 lots in 14 trades: tier 4 needs 15, tier 3 is paid
-        self.assertEqual(tier_reached(D("15"), 5, 3), 1)  # 15 lots in 5 trades: tier 2 needs 6
-        self.assertEqual(tier_reached(D("2"), 2, 3), None)  # 2 lots in 2 trades: tier 1 needs 3
+        self.assertEqual(tier_reached(T("100", 14, 3)), 3)  # 100 lots in 14 trades: tier 4 needs 15, tier 3 is paid
+        self.assertEqual(tier_reached(T("15", 5, 3)), 1)  # 15 lots in 5 trades: tier 2 needs 6
+        self.assertEqual(tier_reached(T("2", 2, 3)), None)  # 2 lots in 2 trades: tier 1 needs 3
 
     def test_distinct_symbols_scale_by_tier(self):
         # tier 1 needs 1 symbol, tier 2 needs 2, tiers 3 and 4 need 3
-        self.assertEqual(tier_reached(D("3"), 9, 1), 1)  # one pair, 3 lots: tier 1 (the old flat rule said None)
-        self.assertEqual(tier_reached(D("20"), 10, 1), 1)  # 20 lots on one pair: tier 2 needs 2 symbols, tier 1 is paid
-        self.assertEqual(tier_reached(D("20"), 10, 2), 2)
-        self.assertEqual(tier_reached(D("50"), 12, 2), 2)  # tier 3 needs 3 symbols
-        self.assertEqual(tier_reached(D("183"), 27, 2), 2)
-        self.assertEqual(tier_reached(D("183"), 27, 3), 4)
-        self.assertEqual(tier_reached(D("183"), 27, 2, require_symbols=False), 4)  # lever_impact switch
-        self.assertEqual(tier_reached(D("183"), 2, 4, require_trades=False), 4)
+        self.assertEqual(tier_reached(T("3", 9, 1)), 1)  # one pair, 3 lots: tier 1 (the old flat rule said None)
+        self.assertEqual(tier_reached(T("20", 10, 1)), 1)  # 20 lots on one pair: tier 2 needs 2 symbols, tier 1 is paid
+        self.assertEqual(tier_reached(T("20", 10, 2)), 2)
+        self.assertEqual(tier_reached(T("50", 12, 2)), 2)  # tier 3 needs 3 symbols
+        self.assertEqual(tier_reached(T("183", 27, 2)), 2)
+        self.assertEqual(tier_reached(T("183", 27, 3)), 4)
+        self.assertEqual(tier_reached(T("183", 27, 2), require_symbols=False), 4)  # lever_impact switch
+        self.assertEqual(tier_reached(T("183", 2, 4), require_trades=False), 4)
 
     def test_the_three_two_symbol_clients_of_the_calibration(self):
         # 691 (11.1 lots, 31 trades, 2 symbols), 527 (3.0, 9, 2), 149 (2.2, 7, 2): tier 1 under the scaled rule
-        for lots, trades in ((D("11.1"), 31), (D("3.02"), 9), (D("2.18"), 7)):
-            self.assertEqual(tier_reached(lots, trades, 2), 1)
+        for lots, trades in (("11.1", 31), ("3.02", 9), ("2.18", 7)):
+            self.assertEqual(tier_reached(T(lots, trades, 2)), 1)
+
+    def test_hedge_guard_applies_at_tiers_3_and_4_only(self):
+        self.assertEqual([hedge_applies(t) for t in (1, 2, 3, 4)], [False, False, True, True])
+        no_hedge, with_hedge = T("1.0", 2, 2), T("16.0", 8, 2)  # 15 lots of the client's volume was hedged
+        self.assertEqual(tier_reached(no_hedge, with_hedge), 2)  # tiers 1-2 judged with hedged deals counted
+        self.assertEqual(tier_reached(T("30", 9, 3), T("45", 12, 3)), 2)  # tier 3 needs 40 un-hedged: not reached
+        self.assertEqual(tier_reached(T("40", 10, 3), T("45", 12, 3)), 3)
+        self.assertEqual(tier_reached(T("30", 9, 3), T("45", 12, 3), require_hedge=False), 3)  # lever switch
+        self.assertEqual(tier_reached(no_hedge), None)  # a caller without the second total is judged strictly
+
+    def test_the_five_clients_the_old_hedge_rule_blocked(self):
+        # 691: 11.1 clean lots, 17.78 more hedged -> tier 2 (15 lots, 6 trades, 2 symbols) once hedged deals count
+        self.assertEqual(tier_reached(T("11.1", 31, 2), T("28.9", 40, 2)), 2)
+        # 103 / 289 / 570 / 643: under 2 clean lots, over 2 with hedged deals -> tier 1 (3 trades, any symbol)
+        self.assertEqual(tier_reached(T("1.59", 5, 2), T("4.0", 9, 2)), 1)
+        self.assertEqual(tier_reached(T("0.80", 1, 1), T("2.5", 3, 1)), 1)
+        self.assertEqual(tier_reached(T("0.80", 1, 1), T("2.5", 2, 1)), None)  # still needs 3 qualifying trades
 
     def test_next_tier(self):
-        self.assertEqual(next_tier(D("11.1")), (2, D("3.9")))
-        self.assertEqual(next_tier(D("0")), (1, D("2")))
-        self.assertIsNone(next_tier(D("120")))
+        self.assertEqual(next_tier(T("11.1", 31, 2)), (2, D("3.9")))
+        self.assertEqual(next_tier(T("0", 0, 0)), (1, D("2")))
+        self.assertIsNone(next_tier(T("120", 20, 4)))
+        # the next step is judged on the totals that tier uses: tier 2 on hedged-included, tier 3 on clean
+        self.assertEqual(next_tier(T("11.1", 31, 2), T("28.9", 40, 2)), (3, D("28.9")))
 
 
 if __name__ == "__main__":

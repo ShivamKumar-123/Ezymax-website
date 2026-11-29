@@ -37,15 +37,21 @@ SIZE_BANDS = [
 ]
 
 # ----------------------------------------------------------------------------------------------- ladder (CONFIGURED)
-# (tier number, qualifying lots, minimum qualifying trades, minimum distinct symbols) - lowest first.
+# (tier number, qualifying lots, minimum qualifying trades, minimum distinct symbols, hedge exclusion applies) -
+# lowest first.
 # Distinct symbols scale with the tier (1 / 2 / 3 / 3, changed 2026-12-01 from a flat 3): at 2 lots there is no
 # single-pair volume to guard against, and the flat rule excluded clients 691, 527 and 149 from tier 1 - the tier
 # whose purpose is visible winners - while preventing no abuse (strict calibration of 8-29 Nov 2026).
+# Hedge exclusion applies at tiers 3 and 4 only (changed 2026-12-02): rewards are set at revenue / 3-4, so hedged
+# volume always costs the client more in spread and commission than any tier pays back; at tiers 1-2 the rule
+# prevented no profitable abuse while touching 21 of 42 clients (many of them reversals the inference cannot tell
+# from hedges) and blocking 5 completions. The guard stays at tiers 3-4 and on the leaderboard (Track B, the growth
+# service's contests), whose prize values differ.
 LADDER = [
-    (1, D("2"), 3, 1),
-    (2, D("15"), 6, 2),
-    (3, D("40"), 10, 3),
-    (4, D("100"), 15, 3),
+    (1, D("2"), 3, 1, False),
+    (2, D("15"), 6, 2, False),
+    (3, D("40"), 10, 3, True),
+    (4, D("100"), 15, 3, True),
 ]
 EQUITY_FLOOR_PCT = D("0.50")  # of the tier's qualifying deposit, at daily rollover 00:00 server time
 
@@ -65,6 +71,13 @@ WINDOW_DAYS = 21
 REASONS = ("hedged", "hold", "size", "instrument", "window", "equity_floor")
 # the two ladder rules that act on a client's total rather than on a deal (lever_impact.py reports all eight)
 LADDER_RULES = ("min_trades", "min_symbols")
+
+# ----------------------------------------------------------------------------------------------- freeze (cycle 1)
+# The rules above are frozen for cycle 1 as git tag `cycle-1-rules-v1`. RULES_CONFIG_HASH is the sha256[:12] of this
+# file with the two RULES_* lines removed (run_cycle.py computes it the same way and writes both into every CSV);
+# tests/test_freeze.py fails the moment any value in this file changes without this hash being updated on purpose.
+RULES_VERSION = "cycle-1-rules-v1"
+RULES_CONFIG_HASH = "d589602c8b69"  # frozen 2026-12-02 (git tag cycle-1-rules-v1)
 
 # ----------------------------------------------------------------------------------------------- revenue (CONFIGURED / APPROXIMATE)
 # trading group -> spread group in market-data (groups.spread_group)

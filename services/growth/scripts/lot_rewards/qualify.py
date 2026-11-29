@@ -136,21 +136,38 @@ def qualifying_lots(deal: Deal, tier: Optional[SizeBand], ctx: Context) -> tuple
     return (deal.volume * weight_of(deal.symbol, deal.asset_class, deal.instrument)).quantize(D("0.0001")), None
 
 
-def tier_reached(qualifying_total: D, qualifying_trades: int, distinct_symbols: int, require_trades: bool = True, require_symbols: bool = True) -> Optional[int]:
+@dataclass(frozen=True)
+class Totals:
+    """A client's qualifying lots, qualifying trades and distinct symbols over the window."""
+    lots: D = ZERO
+    trades: int = 0
+    symbols: int = 0
+
+
+def hedge_applies(tier: int) -> bool:
+    return next(h for t, _, _, _, h in LADDER if t == tier)
+
+
+def tier_reached(no_hedge: Totals, with_hedge: Optional[Totals] = None, require_trades: bool = True, require_symbols: bool = True, require_hedge: bool = True) -> Optional[int]:
     """Highest ladder tier whose lots, trade count AND distinct-symbol count are met (step-down: progress is never
-    wasted). Each tier carries its own trade and symbol minimum. The two flags exist for lever_impact.py only."""
+    wasted). `no_hedge` counts the deals that passed every rule; `with_hedge` counts those that passed every rule
+    but the hedge exclusion, and is what tiers 1-2 are judged on (the hedge guard applies at tiers 3-4 only). The
+    three flags exist for lever_impact.py only."""
     reached = None
-    for tier, lots, trades, symbols in LADDER:
-        if qualifying_total >= lots and (not require_trades or qualifying_trades >= trades) and (not require_symbols or distinct_symbols >= symbols):
+    for tier, lots, trades, symbols, hedge in LADDER:
+        tot = no_hedge if (hedge and require_hedge) or with_hedge is None else with_hedge
+        if tot.lots >= lots and (not require_trades or tot.trades >= trades) and (not require_symbols or tot.symbols >= symbols):
             reached = tier
     return reached
 
 
-def next_tier(qualifying_total: D) -> Optional[tuple[int, D]]:
-    """The next ladder step above the current total, for the day-10 / day-17 prompts."""
-    for tier, lots, _, _ in LADDER:
-        if qualifying_total < lots:
-            return tier, lots - qualifying_total
+def next_tier(no_hedge: Totals, with_hedge: Optional[Totals] = None) -> Optional[tuple[int, D]]:
+    """The next ladder step not yet reached on lots, judged on the totals that tier uses, for the day-10 / day-17
+    prompts."""
+    for tier, lots, _, _, hedge in LADDER:
+        tot = no_hedge if hedge or with_hedge is None else with_hedge
+        if tot.lots < lots:
+            return tier, lots - tot.lots
     return None
 
 

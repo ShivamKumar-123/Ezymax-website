@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from config import LADDER, MIN_HOLD_SECONDS, REASONS, REWARDS  # noqa: E402
-from qualify import tier_reached  # noqa: E402
+from qualify import Totals, tier_reached  # noqa: E402
 
 # The fixtures are client trading data and the repository is public, so they are not committed: LOT_REWARDS_FIXTURES
 # points at the folder (the owner's client-reports/lot-rewards-fixtures), else ./fixtures if someone has a local copy.
@@ -47,17 +47,27 @@ class Fixture(unittest.TestCase):
     def test_client_totals_are_the_sum_of_their_deals(self):
         by = {}
         for r in DEALS:
-            by.setdefault(r["user_id"], [D("0"), 0])
+            by.setdefault(r["user_id"], [D("0"), 0, D("0"), 0])
             by[r["user_id"]][0] += D(r["qualifying_lots"])
             by[r["user_id"]][1] += 1 if D(r["qualifying_lots"]) > 0 else 0
+            by[r["user_id"]][2] += D(r["qualifying_lots_t12"])
+            by[r["user_id"]][3] += 1 if D(r["qualifying_lots_t12"]) > 0 else 0
         for c in CLIENTS:
-            lots, trades = by.get(c["user_id"], [D("0"), 0])
+            lots, trades, lots12, trades12 = by.get(c["user_id"], [D("0"), 0, D("0"), 0])
             self.assertEqual(D(c["qualifying_lots"]), lots.quantize(D("0.0001")), c["user_id"])
             self.assertEqual(int(c["qualifying_trades"]), trades, c["user_id"])
+            self.assertEqual(D(c["qualifying_lots_t12"]), lots12.quantize(D("0.0001")), c["user_id"])
+            self.assertEqual(int(c["qualifying_trades_t12"]), trades12, c["user_id"])
+
+    def test_hedged_deals_count_for_tiers_1_and_2_only(self):
+        for r in DEALS:
+            fails = set(filter(None, r["fails"].split(";")))
+            self.assertEqual(D(r["qualifying_lots_t12"]) > 0, not (fails - {"hedged"}), r["deal_id"])
+            self.assertEqual(D(r["qualifying_lots"]) > 0, not fails, r["deal_id"])
 
     def test_tier_and_reward_follow_the_ladder(self):
         for c in CLIENTS:
-            t = tier_reached(D(c["qualifying_lots"]), int(c["qualifying_trades"]), int(c["distinct_symbols"]))
+            t = tier_reached(Totals(D(c["qualifying_lots"]), int(c["qualifying_trades"]), int(c["distinct_symbols"])), Totals(D(c["qualifying_lots_t12"]), int(c["qualifying_trades_t12"]), int(c["distinct_symbols_t12"])))
             self.assertEqual(str(t or ""), c["tier_reached"], c["user_id"])
             self.assertEqual(D(c["reward_usd"]), REWARDS[c["reward_basis"]][t] if t else D("0"), c["user_id"])
 

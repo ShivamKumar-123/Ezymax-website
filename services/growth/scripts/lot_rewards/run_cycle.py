@@ -39,14 +39,21 @@ from decimal import Decimal as D
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
-from qualify import Context, Deal, SizeBand, failing_rules, hold_seconds, is_hedged, next_tier, paused_days_from_equity, server_day, tier_for, tier_reached, weight_of, window_for  # noqa: E402
+from qualify import Context, Deal, SizeBand, Totals, failing_rules, hold_seconds, is_hedged, next_tier, paused_days_from_equity, server_day, tier_for, tier_reached, weight_of, window_for  # noqa: E402
 from revenue import Instrument, deal_revenue  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
 # config/instruments.json and config/trading-specs.json: the repo root (services/growth/scripts/lot_rewards -> 4 up),
 # or a `config/` folder beside the script when it runs from a copy, or LOT_REWARDS_REPO
 REPO = next((p for p in (pathlib.Path(os.environ.get("LOT_REWARDS_REPO", "/nonexistent")), HERE, HERE.parents[3] if len(HERE.parents) > 3 else HERE) if (p / "config" / "instruments.json").exists()), HERE.parents[3] if len(HERE.parents) > 3 else HERE)
-CONFIG_HASH = hashlib.sha256((HERE / "config.py").read_bytes()).hexdigest()[:12]
+def config_hash() -> str:
+    """sha256[:12] of config.py without its two RULES_* lines (so recording the hash in the file does not change it)."""
+    body = "\n".join(l for l in (HERE / "config.py").read_text(encoding="utf-8").splitlines() if not l.startswith("RULES_"))
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]
+
+
+CONFIG_HASH = config_hash()
+RULES = f"{config.RULES_VERSION}@{CONFIG_HASH}"
 UTC = timezone.utc
 
 
@@ -210,17 +217,19 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
         paused_in_window = sorted(x for x in paused if ws.date() <= x <= we.date())
         mine = by_user.get(uid, [])
         total, trades, syms, revenue_fee, revenue_full = D("0"), 0, set(), D("0"), D("0")
+        total_h, trades_h, syms_h = D("0"), 0, set()  # tiers 1-2: hedged deals count
         counted_days = set()
         for d in sorted(mine, key=lambda x: (x.close_time, x.deal_id)):
             ctx = Context(ws, we, hedged=is_hedged(d, mine), paused_days=paused, open_anytime=open_anytime)
             fails = failing_rules(d, tier, ctx)
             w = weight_of(d.symbol, d.asset_class, d.instrument)
             lots, reason = ((d.volume * w).quantize(D("0.0001")), None) if not fails else (D("0"), fails[0])
+            lots_t12 = (d.volume * w).quantize(D("0.0001")) if not (set(fails) - {"hedged"}) else D("0")
             i = inst.get(d.symbol)
             rev = deal_revenue(i, group[d.deal_id], d.volume, comm[d.deal_id], markups) if i else None
             if i and i.quote_ccy not in config.FX_USD:
                 no_rate.add(i.quote_ccy)
-            deal_rows.append({"deal_id": d.deal_id, "user_id": uid, "login": d.login, "symbol": d.symbol, "side": d.side, "open_time": d.open_time.isoformat(), "close_time": d.close_time.isoformat(), "hold_seconds": hold_seconds(d), "raw_lots": f"{d.volume:.4f}", "weight": f"{w:.2f}", "qualifying_lots": f"{lots:.4f}", "exclusion_reason": reason or "", "fails": ";".join(fails), "revenue_fee_usd": f"{rev.fee:.4f}" if rev else "", "revenue_full_usd": f"{rev.full:.4f}" if rev else ""})
+            deal_rows.append({"deal_id": d.deal_id, "user_id": uid, "login": d.login, "symbol": d.symbol, "side": d.side, "open_time": d.open_time.isoformat(), "close_time": d.close_time.isoformat(), "hold_seconds": hold_seconds(d), "raw_lots": f"{d.volume:.4f}", "weight": f"{w:.2f}", "qualifying_lots": f"{lots:.4f}", "qualifying_lots_t12": f"{lots_t12:.4f}", "exclusion_reason": reason or "", "fails": ";".join(fails), "rules_version": RULES, "revenue_fee_usd": f"{rev.fee:.4f}" if rev else "", "revenue_full_usd": f"{rev.full:.4f}" if rev else ""})
             if lots > 0:
                 total += lots
                 trades += 1
@@ -229,18 +238,23 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
                 if rev:
                     revenue_fee += rev.fee
                     revenue_full += rev.full
-        reached = tier_reached(total, trades, len(syms))
-        nxt = next_tier(total)
+            if lots_t12 > 0:
+                total_h += lots_t12
+                trades_h += 1
+                syms_h.add(d.symbol)
+        no_hedge, with_hedge = Totals(total, trades, len(syms)), Totals(total_h, trades_h, len(syms_h))
+        reached = tier_reached(no_hedge, with_hedge)
+        nxt = next_tier(no_hedge, with_hedge)
         days_elapsed = (min(now, we) - ws).days
         days_left = max(0, (we - now).days)
         clients.append({
             "user_id": uid, "opted_in_at": opted.isoformat(), "window_end": we.isoformat(), "deposit_usd_at_optin": f"{dep:.2f}", "tier": tier.label if tier else "below $100",
-            "qualifying_lots": f"{total:.4f}", "qualifying_trades": trades, "distinct_symbols": len(syms), "counted_days": len(counted_days),
+            "qualifying_lots": f"{total:.4f}", "qualifying_trades": trades, "distinct_symbols": len(syms), "qualifying_lots_t12": f"{total_h:.4f}", "qualifying_trades_t12": trades_h, "distinct_symbols_t12": len(syms_h), "counted_days": len(counted_days),
             "equity_floor_days_paused": len(paused_in_window) if equity_floor else "", "equity_floor_usd": f"{(tier.min_deposit * config.EQUITY_FLOOR_PCT):.2f}" if tier else "",
             "equity_source": ";".join(f"{x.isoformat()}:{src[x]}" for x in paused_in_window) if equity_floor else "",
             "tier_reached": reached or "", "reward_usd": f"{rewards[reached]:.2f}" if reached else "0.00", "reward_basis": basis,
             "next_tier": nxt[0] if nxt else "", "lots_to_next_tier": f"{nxt[1]:.4f}" if nxt else "0", "days_elapsed": days_elapsed, "days_left": days_left,
-            "revenue_fee_usd": f"{revenue_fee:.2f}", "revenue_full_usd": f"{revenue_full:.2f}", "config_hash": CONFIG_HASH,
+            "revenue_fee_usd": f"{revenue_fee:.2f}", "revenue_full_usd": f"{revenue_full:.2f}", "config_hash": CONFIG_HASH, "rules_version": RULES,
         })
     return clients, deal_rows, sorted(no_rate)
 
@@ -262,7 +276,7 @@ def prompts(clients, day: int, now: datetime):
             continue
         need = D(c["lots_to_next_tier"])
         left = int(c["days_left"])
-        out.append({"user_id": c["user_id"], "tier_reached": c["tier_reached"], "next_tier": c["next_tier"], "lots_to_next_tier": f"{need:.2f}", "days_left": left, "lots_per_day_needed": f"{(need / left):.2f}" if left else "", "qualifying_trades": c["qualifying_trades"], "distinct_symbols": c["distinct_symbols"]})
+        out.append({"user_id": c["user_id"], "tier_reached": c["tier_reached"], "next_tier": c["next_tier"], "lots_to_next_tier": f"{need:.2f}", "days_left": left, "lots_per_day_needed": f"{(need / left):.2f}" if left else "", "qualifying_trades": c["qualifying_trades"], "distinct_symbols": c["distinct_symbols"], "rules_version": c["rules_version"]})
     return out
 
 
@@ -271,8 +285,9 @@ def finance_sheet(clients, deal_rows):
     for c in clients:
         if not c["tier_reached"]:
             continue
-        mine = [d for d in deal_rows if d["user_id"] == c["user_id"] and D(d["qualifying_lots"]) > 0]
-        rows.append({"user_id": c["user_id"], "tier": c["tier"], "window": f"{c['opted_in_at']} -> {c['window_end']}", "qualifying_lots": c["qualifying_lots"], "qualifying_trades": c["qualifying_trades"], "distinct_symbols": c["distinct_symbols"], "tier_reached": c["tier_reached"], "reward_usd": c["reward_usd"], "reward_basis": c["reward_basis"], "payout_key": f"growth:lotreward:cycle1:{c['user_id']}", "first_qualifying_close": min(d["close_time"] for d in mine), "last_qualifying_close": max(d["close_time"] for d in mine), "revenue_fee_usd": c["revenue_fee_usd"], "config_hash": c["config_hash"], "paid_on": "", "paid_by": "", "wallet_txn": ""})
+        key = "qualifying_lots_t12" if int(c["tier_reached"]) <= 2 else "qualifying_lots"
+        mine = [d for d in deal_rows if d["user_id"] == c["user_id"] and D(d[key]) > 0]
+        rows.append({"user_id": c["user_id"], "tier": c["tier"], "window": f"{c['opted_in_at']} -> {c['window_end']}", "qualifying_lots": c["qualifying_lots"], "qualifying_trades": c["qualifying_trades"], "distinct_symbols": c["distinct_symbols"], "qualifying_lots_t12": c["qualifying_lots_t12"], "tier_reached": c["tier_reached"], "reward_usd": c["reward_usd"], "reward_basis": c["reward_basis"], "payout_key": f"growth:lotreward:cycle1:{c['user_id']}", "first_qualifying_close": min(d["close_time"] for d in mine), "last_qualifying_close": max(d["close_time"] for d in mine), "revenue_fee_usd": c["revenue_fee_usd"], "config_hash": c["config_hash"], "rules_version": c["rules_version"], "paid_on": "", "paid_by": "", "wallet_txn": ""})
     rows.sort(key=lambda r: r["last_qualifying_close"])  # completion order, for the pool allocation rule
     return rows
 
@@ -293,12 +308,13 @@ def cmd_run(a: argparse.Namespace) -> None:
     clients, deal_rows, no_rate = evaluate(deals, comm, group, inst, deposits, balances, markups, optins, now, a.basis, equity_floor=not a.no_equity_floor, snapshots=snaps)
     write_csv(out / "clients.csv", clients)
     write_csv(out / "deals.csv", deal_rows)
-    write_csv(out / "prompts_day10.csv", prompts(clients, 10, now), ["user_id", "tier_reached", "next_tier", "lots_to_next_tier", "days_left", "lots_per_day_needed", "qualifying_trades", "distinct_symbols"])
-    write_csv(out / "prompts_day17.csv", prompts(clients, 17, now), ["user_id", "tier_reached", "next_tier", "lots_to_next_tier", "days_left", "lots_per_day_needed", "qualifying_trades", "distinct_symbols"])
+    pf = ["user_id", "tier_reached", "next_tier", "lots_to_next_tier", "days_left", "lots_per_day_needed", "qualifying_trades", "distinct_symbols", "rules_version"]
+    write_csv(out / "prompts_day10.csv", prompts(clients, 10, now), pf)
+    write_csv(out / "prompts_day17.csv", prompts(clients, 17, now), pf)
     fin = finance_sheet(clients, deal_rows)
-    write_csv(out / "finance.csv", fin, ["user_id", "tier", "window", "qualifying_lots", "qualifying_trades", "distinct_symbols", "tier_reached", "reward_usd", "reward_basis", "payout_key", "first_qualifying_close", "last_qualifying_close", "revenue_fee_usd", "config_hash", "paid_on", "paid_by", "wallet_txn"])
+    write_csv(out / "finance.csv", fin, ["user_id", "tier", "window", "qualifying_lots", "qualifying_trades", "distinct_symbols", "qualifying_lots_t12", "tier_reached", "reward_usd", "reward_basis", "payout_key", "first_qualifying_close", "last_qualifying_close", "revenue_fee_usd", "config_hash", "rules_version", "paid_on", "paid_by", "wallet_txn"])
     total_reward = sum(D(r["reward_usd"]) for r in fin)
-    summary = {"now": now.isoformat(), "basis": a.basis, "config_hash": CONFIG_HASH, "clients": len(clients), "completers": len(fin), "reward_total_usd": f"{total_reward:.2f}", "pool_cap_usd": config.POOL_CAP_USD, "over_cap": (config.POOL_CAP_USD is not None and total_reward > D(str(config.POOL_CAP_USD))), "unmapped_symbols_lots": {k: f"{v:.2f}" for k, v in unknown.items()}, "quote_ccy_without_rate": no_rate}
+    summary = {"now": now.isoformat(), "basis": a.basis, "config_hash": CONFIG_HASH, "rules_version": RULES, "clients": len(clients), "completers": len(fin), "reward_total_usd": f"{total_reward:.2f}", "pool_cap_usd": config.POOL_CAP_USD, "over_cap": (config.POOL_CAP_USD is not None and total_reward > D(str(config.POOL_CAP_USD))), "unmapped_symbols_lots": {k: f"{v:.2f}" for k, v in unknown.items()}, "quote_ccy_without_rate": no_rate}
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
 
@@ -345,9 +361,9 @@ def cmd_calibrate(a: argparse.Namespace) -> None:
     full_q = sum(D(d["revenue_full_usd"] or 0) for d in deal_rows if D(d["weight"]) > 0)
     res = {
         "traders": len(clients), "tiered_clients": len(tiered), "qualifying_lots_total": f"{total:.1f}", "p99": f"{percentile(q, 0.99):.1f}", "p90": f"{percentile(q, 0.90):.1f}", "median": f"{percentile(q, 0.5):.1f}",
-        "clients_at_2_lots": sum(1 for x in q if x >= 2), "fee_per_qualifying_lot": f"{(fee_q / wl):.2f}" if wl else "", "full_spread_per_qualifying_lot": f"{(full_q / wl):.2f}" if wl else "",
+        "clients_at_2_lots": sum(1 for x in q if x >= 2), "qualifying_lots_t12_total": f"{sum(D(c['qualifying_lots_t12']) for c in tiered):.1f}", "clients_at_2_lots_t12": sum(1 for c in tiered if D(c["qualifying_lots_t12"]) >= 2), "fee_per_qualifying_lot": f"{(fee_q / wl):.2f}" if wl else "", "full_spread_per_qualifying_lot": f"{(full_q / wl):.2f}" if wl else "",
         "completers": [(c["user_id"], c["tier"], c["qualifying_lots"], c["qualifying_trades"], c["tier_reached"], c["reward_usd"]) for c in tiered if c["tier_reached"]],
-        "mode": "legacy (document conditions: open-anytime, no equity floor)" if legacy else "strict (programme rules)", "equity_floor": not a.no_equity_floor and not legacy, "tier_asof": a.tier_asof, "basis": a.basis, "config_hash": CONFIG_HASH, "unmapped_symbols_lots": {k: f"{v:.2f}" for k, v in unknown.items()},
+        "mode": "legacy (document conditions: open-anytime, no equity floor)" if legacy else "strict (programme rules)", "equity_floor": not a.no_equity_floor and not legacy, "tier_asof": a.tier_asof, "basis": a.basis, "config_hash": CONFIG_HASH, "rules_version": RULES, "unmapped_symbols_lots": {k: f"{v:.2f}" for k, v in unknown.items()},
         "excluded_lots_by_reason": {k: f"{v:.2f}" for k, v in sorted(reason_lots(deal_rows).items())},
     }
     t = config.CALIBRATION_TARGETS

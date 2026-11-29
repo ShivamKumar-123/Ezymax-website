@@ -147,6 +147,19 @@ files; the headline is that `hold` removes 209 of the 251.6 qualifying lots' wor
 completion, while `min_symbols` at its original flat 3 cost three tier-1 winners and prevented nothing — which is
 why it was scaled by tier on 1 Dec 2026 (config.py).
 
+## Rules are frozen for cycle 1
+
+Git tag `cycle-1-rules-v1`, `config.RULES_VERSION = "cycle-1-rules-v1"`, config hash `d589602c8b69` (sha256[:12] of
+`config.py` without its two `RULES_*` lines; `run_cycle.py` recomputes it and writes `rules_version =
+cycle-1-rules-v1@d589602c8b69` into every CSV it emits). `tests/test_freeze.py` fails if any value in `config.py`
+moves. **Changes require day-21 data from a completed cycle and a regenerated lever-impact table.** The frozen
+acceptance numbers and impact table are `cycle-1-rules-v1.{clients,deals,summary,lever_impact}` in the fixtures
+folder (outside the repository).
+
+Hedge exclusion scope (2 Dec 2026): for Lot Rewards the hedge rule applies at tiers 3–4 only; a deal that fails
+nothing but the hedge rule counts toward tiers 1–2 (`qualifying_lots_t12`, `*_t12` columns). The leaderboard
+(Track B, the growth service's contests) keeps the full hedge rule.
+
 ## Rules this code holds to
 
 R1 re-run the acceptance test after any change here · R2 every zero has one of the six named reasons · R3 hold is
