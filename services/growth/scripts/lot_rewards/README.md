@@ -62,11 +62,38 @@ Run `run` again at day 10, day 17 and after every window ends (same `--data` re-
   spreads in USD (APPROXIMATE, window averages), the pool cap (**[PLACEHOLDER]**, `None` = reported, not applied),
   the reward basis (default `fee`, owner decision **[PLACEHOLDER]**).
 
+## Daily equity snapshot (Phase A.5) — the equity floor as published
+
+The rule says *account equity* at daily rollover; the ledger only knows balance. `snapshot_equity.py` asks the
+trading engine at 00:00 server time for each enrolled client's live accounts and records equity = balance + credit
++ floating P&L (the engine's own `equity`), summed per client, one row per (date, user_id) in `equity_snapshots.csv`.
+Read-only (`GET /v1/accounts/{login}`), token from the environment, never printed. Idempotent: a (date, user_id)
+already on file is never rewritten, so a second run in the same night changes nothing. A client whose engine call
+failed is not written at all for that day (a partial sum would read as a floor breach); the exit code says so.
+
+```sh
+# enrolled clients from optins.csv; without the file, every live login with a deal in the last 21 days
+python3 snapshot_equity.py --optins optins.csv --out equity_snapshots.csv
+```
+
+Crontab line for the `ezymex` user on the VPS — **print it, do not install it without the owner**
+(00:00 server time is 21:00 UTC; the VPS clock is UTC):
+
+```
+0 21 * * * cd /home/ezymex/ezymex/services/growth/scripts/lot_rewards && set -a && . /home/ezymex/ezymex/.env.local && set +a && /usr/bin/python3 snapshot_equity.py --optins /home/ezymex/lot-rewards/optins.csv --out /home/ezymex/lot-rewards/equity_snapshots.csv >> /home/ezymex/lot-rewards/snapshot.log 2>&1
+```
+
+`run_cycle.py run` prefers `equity_snapshots.csv` (next to the data, or `--snapshots PATH`) for every day that has a
+row and falls back to the ledger balance only for days without one. `clients.csv` records which source decided each
+paused day in `equity_source` (`2026-12-02:engine;2026-12-03:ledger`). Start the cron before opt-in opens so the
+history is there from day one.
+
 Two limits of the data, stated plainly:
 
-- **Equity at rollover is ledger balance.** The floating P&L of positions open at 00:00 is not reconstructible from
-  the ledger, so the equity-floor check uses the balance of the client's live accounts at that instant. A client with
-  a large open loss at rollover is treated more kindly than the rule says, never more harshly.
+- **Days before snapshots began use ledger balance (lenient).** The floating P&L of positions open at 00:00 is not
+  reconstructible from the ledger, so for any day without a snapshot the equity-floor check uses the balance of the
+  client's live accounts at that instant. A client with a large open loss at rollover is treated more kindly than the
+  rule says on those days, never more harshly. The 8–29 Nov fixtures are entirely ledger-based.
 - **Hedging is inferred from closed deals**: opposite side, same symbol, same login, overlapping in time. The engine's
   position ticket is used only to stop the two closes of one partially closed position from hedging each other.
 

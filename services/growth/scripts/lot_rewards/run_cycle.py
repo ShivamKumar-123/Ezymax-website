@@ -13,9 +13,11 @@ CSVs; `run` and `calibrate` work from those CSVs only, so they can be re-run any
 inputs. Nothing writes to the engine or the wallet (R6).
 
 Data model limits of Phase A, stated plainly:
-- Equity at rollover is the ledger balance of the client's live accounts at 00:00 server time; the floating P&L of
-  positions open at that instant is not reconstructible from the ledger, so "equity" here means balance. A client
-  with a large open loss at rollover is treated more kindly than the rule says, never more harshly.
+- Equity at rollover comes from `equity_snapshots.csv` (snapshot_equity.py: the engine's equity - balance + credit
+  + floating - recorded at 00:00 server time) for every day that has a row; a day without one falls back to the
+  ledger balance of the client's live accounts at that instant, which ignores the floating P&L of open positions
+  and so treats a client with an open loss more kindly than the rule says, never more harshly. clients.csv says
+  which source decided each paused day (`equity_source`).
 - Hedging is inferred from closed deals (opposite side, same symbol, same login, overlapping in time); the engine's
   position ticket is used only to keep the two closes of one partially closed position from hedging each other.
 """
@@ -128,7 +130,16 @@ def load_instruments():
     return out
 
 
-def load_data(data: pathlib.Path):
+def equity_by_day(balances_user: dict, snapshots_user: dict) -> tuple[dict, dict]:
+    """Per day: the equity figure the floor is checked against and where it came from. A snapshot (engine equity,
+    recorded at 00:00 server time by snapshot_equity.py) wins; a day without one falls back to the ledger balance."""
+    days = set(balances_user) | set(snapshots_user)
+    eq = {d: (snapshots_user[d][0] if d in snapshots_user else balances_user[d]) for d in days}
+    src = {d: ("engine" if d in snapshots_user else "ledger") for d in days}
+    return eq, src
+
+
+def load_data(data: pathlib.Path, snapshots: pathlib.Path | None = None):
     inst = load_instruments()
     deals, unknown = [], defaultdict(D)
     comm = {}
@@ -162,13 +173,20 @@ def load_data(data: pathlib.Path):
                 continue
             day = date.fromisoformat(r["day"])
             balances[u][day] = balances[u].get(day, D("0")) + D(r["balance_at_rollover"])
+    snap_path = snapshots or (data / "equity_snapshots.csv")
+    snaps = defaultdict(dict)  # user_id -> day -> (equity, source)
+    if snap_path.exists():
+        from snapshot_equity import read_snapshots
+        for day, users in read_snapshots(snap_path).items():
+            for u, v in users.items():
+                snaps[u][day] = v
     markups = None
     mk_path = data / "markups.csv"
     if mk_path.exists():
         markups = defaultdict(dict)
         for r in csv.DictReader(open(mk_path, encoding="utf-8")):
             markups[r["group_code"]][r["symbol"]] = int(r["markup_points"])
-    return inst, deals, comm, group, deposits, balances, markups, unknown
+    return inst, deals, comm, group, deposits, balances, markups, unknown, snaps
 
 
 def deposits_at(deposits, user_id: int, when: datetime) -> D:
@@ -176,7 +194,7 @@ def deposits_at(deposits, user_id: int, when: datetime) -> D:
 
 
 # ------------------------------------------------------------------------------------------------------ the cycle
-def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict[int, tuple[datetime, D | None]], now: datetime, basis: str, equity_floor: bool = True, open_anytime: bool = False):
+def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict[int, tuple[datetime, D | None]], now: datetime, basis: str, equity_floor: bool = True, open_anytime: bool = False, snapshots=None):
     """optins: user_id -> (opted_in_at, deposit override or None). Returns (client rows, deal rows, unknown-quote list)."""
     by_user = defaultdict(list)
     for d in deals:
@@ -187,7 +205,9 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
         ws, we = window_for(opted, config.WINDOW_DAYS)
         dep = dep_override if dep_override is not None else deposits_at(deposits, uid, opted)
         tier = tier_for(dep)
-        paused = paused_days_from_equity(balances.get(uid, {}), tier) if equity_floor else frozenset()
+        eq, src = equity_by_day(balances.get(uid, {}), (snapshots or {}).get(uid, {}))
+        paused = paused_days_from_equity(eq, tier) if equity_floor else frozenset()
+        paused_in_window = sorted(x for x in paused if ws.date() <= x <= we.date())
         mine = by_user.get(uid, [])
         total, trades, syms, revenue_fee, revenue_full = D("0"), 0, set(), D("0"), D("0")
         counted_days = set()
@@ -215,7 +235,8 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
         clients.append({
             "user_id": uid, "opted_in_at": opted.isoformat(), "window_end": we.isoformat(), "deposit_usd_at_optin": f"{dep:.2f}", "tier": tier.label if tier else "below $100",
             "qualifying_lots": f"{total:.4f}", "qualifying_trades": trades, "distinct_symbols": len(syms), "counted_days": len(counted_days),
-            "equity_floor_days_paused": len([x for x in paused if ws.date() <= x <= we.date()]) if equity_floor else "", "equity_floor_usd": f"{(tier.min_deposit * config.EQUITY_FLOOR_PCT):.2f}" if tier else "",
+            "equity_floor_days_paused": len(paused_in_window) if equity_floor else "", "equity_floor_usd": f"{(tier.min_deposit * config.EQUITY_FLOOR_PCT):.2f}" if tier else "",
+            "equity_source": ";".join(f"{x.isoformat()}:{src[x]}" for x in paused_in_window) if equity_floor else "",
             "tier_reached": reached or "", "reward_usd": f"{rewards[reached]:.2f}" if reached else "0.00", "reward_basis": basis,
             "next_tier": nxt[0] if nxt else "", "lots_to_next_tier": f"{nxt[1]:.4f}" if nxt else "0", "days_elapsed": days_elapsed, "days_left": days_left,
             "revenue_fee_usd": f"{revenue_fee:.2f}", "revenue_full_usd": f"{revenue_full:.2f}", "config_hash": CONFIG_HASH,
@@ -265,10 +286,10 @@ def read_optins(path: pathlib.Path) -> dict[int, tuple[datetime, D | None]]:
 def cmd_run(a: argparse.Namespace) -> None:
     data, out = pathlib.Path(a.data), pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    inst, deals, comm, group, deposits, balances, markups, unknown = load_data(data)
+    inst, deals, comm, group, deposits, balances, markups, unknown, snaps = load_data(data, pathlib.Path(a.snapshots) if a.snapshots else None)
     now = ts(a.now) if a.now else datetime.now(UTC)
     optins = read_optins(pathlib.Path(a.optins))
-    clients, deal_rows, no_rate = evaluate(deals, comm, group, inst, deposits, balances, markups, optins, now, a.basis, equity_floor=not a.no_equity_floor)
+    clients, deal_rows, no_rate = evaluate(deals, comm, group, inst, deposits, balances, markups, optins, now, a.basis, equity_floor=not a.no_equity_floor, snapshots=snaps)
     write_csv(out / "clients.csv", clients)
     write_csv(out / "deals.csv", deal_rows)
     write_csv(out / "prompts_day10.csv", prompts(clients, 10, now), ["user_id", "tier_reached", "next_tier", "lots_to_next_tier", "days_left", "lots_per_day_needed", "qualifying_trades", "distinct_symbols"])
@@ -307,12 +328,12 @@ def cmd_calibrate(a: argparse.Namespace) -> None:
     meta = json.load(open(data / "export.json")) if (data / "export.json").exists() else {"window_start": a.window_start, "window_end": a.window_end}
     ws = ts(meta["window_start"] + "T00:00:00Z")
     now = ts(meta["window_end"] + "T23:59:59Z")
-    inst, deals, comm, group, deposits, balances, markups, unknown = load_data(data)
+    inst, deals, comm, group, deposits, balances, markups, unknown, snaps = load_data(data)
     traders = sorted({d.user_id for d in deals})
     # the calibration's tier was lifetime deposits as of the window END (the design says so); --tier-asof optin is the rule
     optins = {u: (ws, deposits_at(deposits, u, now) if a.tier_asof == "end" else None) for u in traders}
     legacy = a.legacy
-    clients, deal_rows, no_rate = evaluate(deals, comm, group, inst, deposits, balances, markups, optins, now, a.basis, equity_floor=(not a.no_equity_floor and not legacy), open_anytime=legacy)
+    clients, deal_rows, no_rate = evaluate(deals, comm, group, inst, deposits, balances, markups, optins, now, a.basis, equity_floor=(not a.no_equity_floor and not legacy), open_anytime=legacy, snapshots=snaps)
     tiered = [c for c in clients if c["tier"] != "below $100"]
     q = [D(c["qualifying_lots"]) for c in tiered]
     total = sum(q, D("0"))
@@ -363,6 +384,7 @@ def main(argv=None):
     r.add_argument("--out", required=True)
     r.add_argument("--basis", choices=sorted(config.REWARDS), default=config.REWARD_BASIS_DEFAULT)
     r.add_argument("--no-equity-floor", action="store_true", help="skip the equity-floor rule (comparison runs only)")
+    r.add_argument("--snapshots", help="equity_snapshots.csv from snapshot_equity.py (default: <data>/equity_snapshots.csv if present)")
     r.set_defaults(fn=cmd_run)
     c = sub.add_parser("calibrate", help="acceptance test: every trader opted in at the window start, compared with the design's calibration")
     c.add_argument("--data", required=True)
