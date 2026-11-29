@@ -61,7 +61,9 @@ async fn rules(st: &AppState, tenant: &str, n: i64) -> ApiResult<Option<Value>> 
 
 async fn load(st: &AppState, tenant: &str) -> ApiResult<Value> {
     sqlx::query("INSERT INTO lot_rewards (tenant) VALUES ($1) ON CONFLICT (tenant) DO NOTHING").bind(tenant).execute(&st.pool).await?;
-    let r = sqlx::query("SELECT * FROM lot_rewards WHERE tenant = $1").bind(tenant).fetch_one(&st.pool).await?;
+    // the columns by name: a `SELECT *` prepared before migration 0012 added columns stays cached on the pooler
+    // ("cached plan must not change result type") until the connection is recycled
+    let r = sqlx::query("SELECT tenant, state, changed_at, changed_by, closed_now_at, cycle, status, pause_cleared_at, pause_cleared_by, updated_at FROM lot_rewards WHERE tenant = $1").bind(tenant).fetch_one(&st.pool).await?;
     Ok(row_json(&r))
 }
 
