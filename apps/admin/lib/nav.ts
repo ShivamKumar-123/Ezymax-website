@@ -237,6 +237,7 @@ export const ADMIN_NAV: NavModule[] = [
       { href: "/marketing/promo-codes", label: "Promo codes" },
       { href: "/marketing/campaigns", label: "Campaigns" },
       { href: "/marketing/cashback", label: "Cashback" },
+      { href: "/marketing/lot-rewards", label: "Lot Rewards" },
       { href: "/marketing/reports", label: "Reports" },
     ],
   },

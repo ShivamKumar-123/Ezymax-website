@@ -152,7 +152,7 @@ def main(argv=None):
         # the live test: exactly one row, its own key suffix (never a real reward's key), one credit at most
         paid = [{"user_id": str(a.only_user), "reward_usd": f"{amt:.2f}", "last_qualifying_close": now.isoformat(), "rules_version": config.RULES_VERSION, "tier": "test", "tier_reached": "test", "cumulative_usd": f"{amt:.2f}"}]
         results = post_credits(ops, paid, cap, a.execute, "Lot Rewards live test", key_fn=lambda u: key_for(u) + ":test")
-        write_rows(ops.root / "payouts_test.csv", results, FIELDS)
+        write_rows(ops.cdir / "payouts_test.csv", results, FIELDS)
         print(json.dumps(results, indent=2))
         return
 
@@ -166,10 +166,10 @@ def main(argv=None):
     rows = finance_rows(run_a)
     # 2. allocation by completion time up to the cap
     paid, waiting = allocate(rows, cap)
-    write_rows(ops.root / "waiting_list.csv", waiting, ["user_id", "tier", "tier_reached", "reward_usd", "last_qualifying_close", "allocation", "cumulative_usd"])
+    write_rows(ops.cdir / "waiting_list.csv", waiting, ["user_id", "tier", "tier_reached", "reward_usd", "last_qualifying_close", "allocation", "cumulative_usd"])
     # 3-5. post (or show)
-    results = post_credits(ops, paid, cap, a.execute, f"Lot Rewards cycle 1 ({config.RULES_VERSION})")
-    out = ops.root / f"payouts_{stamp}{'' if a.execute else '.dry-run'}.csv"
+    results = post_credits(ops, paid, cap, a.execute, f"Lot Rewards cycle {config.CYCLE_N} ({config.RULES_VERSION})")
+    out = ops.cdir / f"payouts_{stamp}{'' if a.execute else '.dry-run'}.csv"
     write_rows(out, results, FIELDS)
     booked = [r for r in results if r["status"] in ("booked", "already_booked")]
     total = sum(D(r["reward_usd"]) for r in booked)
@@ -177,7 +177,7 @@ def main(argv=None):
     print(json.dumps(summary, indent=2))
     ops.log(f"payout {'EXECUTED' if a.execute else 'dry-run'}: completers {len(rows)}, paid {len(paid)}, waiting {len(waiting)}, booked {len(booked)} = ${total:.2f} of ${cap:.2f}")
     if a.execute and booked:
-        st, res = growth_banner({"kind": "banner", "layout": "card", "title": "Lot Rewards — results", "body": f"Cycle 1 is complete: {len(booked)} client{'s' if len(booked) != 1 else ''} received a Lot Rewards credit, ${total:.0f} in total. Thank you for trading with Ezymex.", "ctaLabel": "The rules", "ctaUrl": "/updates/3", "imageUrl": None, "tone": "up", "placement": "dashboard", "countries": [], "kyc": ["verified"], "accountTypes": [], "newUsersDays": None, "priority": 10, "dismissible": True, "active": True, "endsAt": None})
+        st, res = growth_banner({"kind": "banner", "layout": "card", "title": "Lot Rewards — results", "body": f"Cycle {config.CYCLE_N} is complete: {len(booked)} client{'s' if len(booked) != 1 else ''} received a Lot Rewards credit, ${total:.0f} in total. Thank you for trading with Ezymex.", "ctaLabel": "The rules", "ctaUrl": f"/updates/{config.CLIENT_AREA_POST_ID}" if config.CLIENT_AREA_POST_ID else config.PUBLIC_RULES_URL, "imageUrl": None, "tone": "up", "placement": "dashboard", "countries": [], "kyc": ["verified"], "accountTypes": [], "newUsersDays": None, "priority": 10, "dismissible": True, "active": True, "endsAt": None})
         ops.log(f"results banner: {st}")
     if any(r["status"] == "failed" for r in results):
         sys.exit(3)

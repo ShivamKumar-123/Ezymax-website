@@ -34,9 +34,8 @@ class DayIndex(unittest.TestCase):
         self.assertEqual(fired[10], ["prompts_day10"])
         self.assertEqual(fired[17], ["prompts_day17"])
         self.assertEqual(fired[21], [])
-        self.assertEqual(fired[22], ["payout"])
-        self.assertEqual(fired[23], ["close"])
-        self.assertEqual(fired[24], ["after_close"])
+        self.assertEqual(fired[22], ["payout", "close"])  # END + 1: pay, close into the history, roll or set closed
+        self.assertEqual(fired[23], ["payout", "close"])  # idempotent catch-up if the day before was paused
         for d in (1, 2, 3, 4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21):
             self.assertEqual(fired[d], [], d)
 

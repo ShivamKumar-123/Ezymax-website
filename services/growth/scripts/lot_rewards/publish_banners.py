@@ -25,7 +25,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
 from ops_common import notify_in_app  # noqa: E402
 
-RULES_LINK = "/updates/3"
+def rules_link() -> str:
+    """The cycle's rules post in the Client Area, or the public page when the cycle has none yet."""
+    return f"/updates/{config.CLIENT_AREA_POST_ID}" if config.CLIENT_AREA_POST_ID else config.PUBLIC_RULES_URL
 
 
 def prompt_text(row: dict) -> tuple[str, str]:
@@ -39,7 +41,7 @@ def prompt_text(row: dict) -> tuple[str, str]:
 
 def payload(row: dict, day: int, today: str) -> dict:
     title, body = prompt_text(row)
-    return {"userId": int(row["user_id"]), "title": title, "body": body, "link": RULES_LINK, "dedupeKey": f"lotreward:prompt:day{day}:{row['user_id']}:{today}", "email": False}
+    return {"userId": int(row["user_id"]), "title": title, "body": body, "link": rules_link(), "dedupeKey": f"lotreward:prompt:day{day}:{row['user_id']}:{today}", "email": False}
 
 
 def main(argv=None):

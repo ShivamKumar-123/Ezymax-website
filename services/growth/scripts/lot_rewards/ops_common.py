@@ -1,9 +1,11 @@
-"""Shared pieces of the cron-driven operations: server-time days, the ops folder layout, the log, the kill switch,
-and the two internal HTTP calls the automation may make (support in-app notification, wallet adjustment credit).
-Tokens are read from the environment and never logged."""
+"""Shared pieces of the cron-driven operations: server-time days, the ops folder layout (one folder per cycle), the
+live cycle (cycle.json), the log, the kill switch, and the internal HTTP calls the automation may make (support
+in-app notification, wallet adjustment credit, growth banners and posts, the Lot Rewards switch in the growth
+service). Tokens are read from the environment and never logged."""
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import pathlib
@@ -11,6 +13,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -20,6 +23,8 @@ from qualify import SERVER_UTC_OFFSET, server_day  # noqa: E402
 UTC = timezone.utc
 SCRIPTS = pathlib.Path(__file__).resolve().parent
 TENANT = os.environ.get("TENANT_SLUG", "ezymex")
+CYCLE_FILE_ENV = "LOT_REWARDS_CYCLE_FILE"
+CYCLE_DAYS = 21
 
 
 def ts(s: str) -> datetime:
@@ -44,6 +49,11 @@ def server_midnight(d: date) -> datetime:
     return datetime(d.year, d.month, d.day, tzinfo=UTC) - SERVER_UTC_OFFSET
 
 
+def server_iso(d: date, time: str = "00:00:00") -> str:
+    """A server-time wall-clock instant of a server-time date, written with the server offset (GMT+3)."""
+    return f"{d.isoformat()}T{time}+03:00"
+
+
 def today_server(now: datetime | None = None) -> date:
     return server_day(now or datetime.now(UTC))
 
@@ -53,25 +63,112 @@ def day_index(d: date) -> int:
     return (d - start_date()).days + 1
 
 
+# ------------------------------------------------------------------------------------------------ the live cycle
+@dataclass
+class Cycle:
+    """The live cycle as kept in <ops>/cycle.json. Cycle 1 is the default from config.py (no file needed)."""
+
+    n: int = 1
+    start: str = "2026-11-29T00:00:00+03:00"
+    end: str = "2026-12-19T23:59:59+03:00"
+    rulesVersion: str = "cycle-1-rules-v1"
+    allowEarlyClose: bool = False
+    postId: int | None = 3
+    bannerId: int | None = 4
+    dir: str = ""  # ops sub-folder; "" = the ops root (cycle 1 keeps its files where they are)
+    closedNowAt: str | None = None  # set when the owner closed the cycle early: `end` is frozen at this instant
+    closedAt: str | None = None  # set when the runner closed the cycle (after the final payout)
+
+    @classmethod
+    def default(cls) -> "Cycle":
+        return cls(n=1, start="2026-11-29T00:00:00+03:00", end="2026-12-19T23:59:59+03:00", rulesVersion=config.RULES_VERSION, allowEarlyClose=False, postId=3, bannerId=4, dir="")
+
+    @classmethod
+    def load(cls, path: pathlib.Path) -> "Cycle":
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        known = {k: v for k, v in raw.items() if k in cls.__dataclass_fields__}
+        return cls(**known)
+
+    def to_json(self) -> dict:
+        return asdict(self)
+
+    def start_day(self) -> date:
+        return server_day(ts(self.start))
+
+    def end_day(self) -> date:
+        return server_day(ts(self.end))
+
+    def payout_day(self) -> date:
+        return self.end_day() + timedelta(days=1)
+
+    def api_cycle(self) -> dict:
+        return {"n": self.n, "start": self.start, "end": self.end, "rulesVersion": self.rulesVersion, "allowEarlyClose": self.allowEarlyClose}
+
+
+def next_cycle(prev: Cycle, start_day: date | None = None) -> Cycle:
+    """The cycle after `prev`: starts the day after prev's end (or on `start_day`) at 00:00 server time, runs 21
+    days, same frozen rules; from cycle 2 the published rules carry the early-termination clause."""
+    s = start_day or (prev.end_day() + timedelta(days=1))
+    e = s + timedelta(days=CYCLE_DAYS - 1)
+    n = prev.n + 1
+    return Cycle(n=n, start=server_iso(s), end=server_iso(e, "23:59:59"), rulesVersion=config.RULES_VERSION, allowEarlyClose=True, postId=None, bannerId=None, dir=f"cycles/{n}")
+
+
+def frozen_end(cycle: Cycle, closed_now_at: str) -> Cycle:
+    """The cycle with its end frozen at the owner's early-close instant (nothing after it counts)."""
+    return Cycle(**{**cycle.to_json(), "end": ts(closed_now_at).isoformat(), "closedNowAt": closed_now_at})
+
+
+# ------------------------------------------------------------------------------------------------ the ops folder
 class Ops:
-    """The ops folder: optins.csv, equity_snapshots.csv, runs/<date>/, logs, PAUSE / DONE markers."""
+    """The ops folder. Shared across cycles at the root: cycle.json (the live cycle), equity_snapshots.csv, PAUSE.
+    Per cycle, in <root>/<cycle.dir> (cycle 1: the root itself): optins.csv, runs/<date>/, payouts_*.csv,
+    waiting_list.csv, results/, cycle-<n>-operations.log.
+
+    Constructing an Ops binds config.py to the live cycle: LOT_REWARDS_CYCLE_FILE points at cycle.json (or is unset
+    without one) and config is reloaded, for this process and for every script it starts."""
 
     def __init__(self, root: pathlib.Path):
         self.root = pathlib.Path(root)
-        self.optins = self.root / "optins.csv"
+        self.cycle_file = self.root / "cycle.json"
         self.snapshots = self.root / "equity_snapshots.csv"
-        self.runs = self.root / "runs"
         self.pause = self.root / "PAUSE"
-        self.done = self.root / "DONE"
-        self.log_path = self.root / "cycle-1-operations.log"
+        self.cycle = Cycle.load(self.cycle_file) if self.cycle_file.exists() else Cycle.default()
+        self.bind()
+
+    def bind(self) -> None:
+        if self.cycle_file.exists():
+            os.environ[CYCLE_FILE_ENV] = str(self.cycle_file)
+        else:
+            os.environ.pop(CYCLE_FILE_ENV, None)
+        importlib.reload(config)
+        self.cdir = self.root / self.cycle.dir if self.cycle.dir else self.root
+        self.optins = self.cdir / "optins.csv"
+        self.runs = self.cdir / "runs"
+        self.results = self.cdir / "results"
+        self.log_path = self.cdir / f"cycle-{self.cycle.n}-operations.log"
+
+    def write_cycle(self, cycle: Cycle) -> None:
+        """Persist the live cycle, create its folder (with an empty optins.csv) and rebind config."""
+        self.cycle = cycle
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.cycle_file.write_text(json.dumps(cycle.to_json(), indent=2) + "\n", encoding="utf-8")
+        self.bind()
+        self.cdir.mkdir(parents=True, exist_ok=True)
+        if not self.optins.exists():
+            self.optins.write_text("user_id,opted_in_at\n", encoding="utf-8")
 
     def paused(self) -> bool:
         return self.pause.exists()
+
+    def pause_reason(self) -> str:
+        return self.pause.read_text(encoding="utf-8").strip()[:200] if self.paused() else ""
 
     def set_pause(self, reason: str) -> None:
         self.pause.write_text(f"{datetime.now(UTC).isoformat()} {reason}\n", encoding="utf-8")
 
     def log(self, line: str) -> None:
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.log_path, "a", encoding="utf-8") as f:
             f.write(f"{datetime.now(UTC).isoformat(timespec='seconds')} | {line}\n")
         print(line)
@@ -90,6 +187,7 @@ def sh(args: list[str], cwd: pathlib.Path | None = None) -> str:
     return r.stdout
 
 
+# ------------------------------------------------------------------------------------------------ internal HTTP
 def _call(url: str, headers: dict, body: dict | None, method: str = "POST", timeout: int = 20) -> tuple[int, dict]:
     req = urllib.request.Request(url, method=method, headers={**headers, "content-type": "application/json", "accept": "application/json"}, data=json.dumps(body).encode() if body is not None else None)
     try:
@@ -132,7 +230,46 @@ def wallet_lookup(key: str) -> tuple[int, dict]:
     return _call(f"{base.rstrip('/')}/v1/wallets/transfers/{key}", h, None, method="GET")
 
 
+def _growth_headers() -> dict:
+    return {"x-ezymex-internal": _token("GROWTH_INTERNAL_TOKEN"), "x-ezymex-tenant": TENANT, "x-ezymex-service": "lot-rewards-runner", "x-ezymex-staff-id": "lot-rewards-ops", "x-ezymex-staff-name": "Lot%20Rewards%20ops", "x-ezymex-staff-role": "admin"}
+
+
+def _growth_base() -> str:
+    return (os.environ.get("GROWTH_URL") or "http://127.0.0.1:8101").rstrip("/")
+
+
 def growth_banner(payload: dict) -> tuple[int, dict]:
-    base = os.environ.get("GROWTH_URL") or "http://127.0.0.1:8101"
-    h = {"x-ezymex-internal": _token("GROWTH_INTERNAL_TOKEN"), "x-ezymex-tenant": TENANT, "x-ezymex-staff-id": "lot-rewards-ops", "x-ezymex-staff-name": "Lot%20Rewards%20ops", "x-ezymex-staff-role": "admin"}
-    return _call(f"{base.rstrip('/')}/v1/growth/admin/banners", h, payload)
+    return _call(f"{_growth_base()}/v1/growth/admin/banners", _growth_headers(), payload)
+
+
+def growth_banner_patch(banner_id: int, payload: dict) -> tuple[int, dict]:
+    return _call(f"{_growth_base()}/v1/growth/admin/banners/{int(banner_id)}", _growth_headers(), payload, method="PATCH")
+
+
+def growth_banner_get(banner_id: int) -> dict | None:
+    st, res = _call(f"{_growth_base()}/v1/growth/admin/banners", _growth_headers(), None, method="GET")
+    if st != 200:
+        return None
+    return next((b for b in res.get("items", []) if b.get("id") == banner_id), None)
+
+
+def lot_rewards_get() -> dict | None:
+    """The owner's switch (state, cycle, status, history) from the growth service; None when unreachable."""
+    try:
+        st, res = lot_rewards_get_raw()
+    except (RuntimeError, urllib.error.URLError, TimeoutError, OSError):
+        return None
+    return res if st == 200 else None
+
+
+def lot_rewards_get_raw() -> tuple[int, dict]:
+    return _call(f"{_growth_base()}/v1/growth/admin/lot-rewards", _growth_headers(), None, method="GET")
+
+
+def lot_rewards_put_status(body: dict) -> tuple[int, dict]:
+    """The runner's report: {cycle, status} and, for its own two moves (closing -> closed, closed_now -> closed), state."""
+    return _call(f"{_growth_base()}/v1/growth/admin/lot-rewards/status", _growth_headers(), body, method="PUT")
+
+
+def lot_rewards_post_cycle(body: dict) -> tuple[int, dict]:
+    return _call(f"{_growth_base()}/v1/growth/admin/lot-rewards/cycles", _growth_headers(), body)

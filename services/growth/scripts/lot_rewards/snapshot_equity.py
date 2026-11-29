@@ -128,12 +128,17 @@ def engine_account(login: int, user_id: int) -> dict:
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--optins", default="optins.csv", help="enrolled clients (user_id column); absent = every live login with a deal in the last 21 days")
+    p.add_argument("--ops", help="the ops folder: read the live cycle's optins.csv from it (cycle.json) instead of --optins")
     p.add_argument("--out", default="equity_snapshots.csv")
     p.add_argument("--date", help="server-time date to record (default: today in server time, GMT+3)")
     a = p.parse_args(argv)
     day = date.fromisoformat(a.date) if a.date else server_day(datetime.now(timezone.utc))
     out = pathlib.Path(a.out)
     existing = read_snapshots(out)
+    if a.ops:
+        from ops_common import Ops
+
+        a.optins = str(Ops(pathlib.Path(a.ops)).optins)
     pairs = enrolled_logins(pathlib.Path(a.optins) if a.optins else None)
     views, failed = [], []
     for login, uid in pairs:

@@ -104,9 +104,31 @@ EXCLUDED_GROUPS = frozenset({"copy", "copy-netting", "pamm", "mam", "prop"})
 LIVE_KIND = "live"
 
 # ===== OPERATIONS (per cycle; not rules - below this marker nothing enters the rules hash) ======================
-# Cycle 1, set by the operator (client-reports/cycle-1-inputs.md). Dates are server time (GMT+3).
-CAMPAIGN_START = "2026-11-29T00:00:00+03:00"  # live from today, retroactive to midnight (operator, 29 Nov)
-CAMPAIGN_END = "2026-12-19T23:59:59+03:00"  # 21 days
+# The live cycle. Cycle 1 (set by the operator, client-reports/cycle-1-inputs.md) is the default written here; from
+# the roll-over to cycle 2 the runner keeps the live cycle in <ops>/cycle.json and points LOT_REWARDS_CYCLE_FILE at
+# it (ops_common.Ops does this, for itself and for the scripts it starts), so these values follow that file.
+# Dates are server time (GMT+3). An early close (allowEarlyClose, cycle 2 on) freezes `end` at the instant of the
+# owner's decision; cycle 1's published rules have no such clause, so cycle 1 cannot be closed early.
+import json as _json  # noqa: E402  (below the marker: not part of the rules hash)
+import os as _os  # noqa: E402
+
+
+def _cycle_file() -> dict:
+    f = _os.environ.get("LOT_REWARDS_CYCLE_FILE")
+    if not f or not _os.path.exists(f):
+        return {}
+    with open(f, encoding="utf-8") as fh:
+        return _json.load(fh)
+
+
+_CYCLE = _cycle_file()
+CYCLE_N = int(_CYCLE.get("n", 1))
+CAMPAIGN_START = _CYCLE.get("start", "2026-11-29T00:00:00+03:00")  # cycle 1: live from 29 Nov, retroactive to midnight (operator)
+CAMPAIGN_END = _CYCLE.get("end", "2026-12-19T23:59:59+03:00")  # 21 days
+ALLOW_EARLY_CLOSE = bool(_CYCLE.get("allowEarlyClose", False))  # cycle 1: False (no clause in its rules)
+CLIENT_AREA_POST_ID = _CYCLE.get("postId", 3)  # the rules post in the Client Area (/updates/<id>)
+DASHBOARD_BANNER_ID = _CYCLE.get("bannerId", 4)  # the dashboard banner of the live cycle
+PUBLIC_RULES_URL = "https://ezymex.com/lot-rewards"
 REWARD_BASIS = "full_spread"  # overrides REWARD_BASIS_DEFAULT for this cycle
 POOL_CAP_USD = 1500  # overrides the placeholder above; allocation by completion time, then a waiting list
 LEADERBOARD = "skip"  # Track B not run in cycle 1

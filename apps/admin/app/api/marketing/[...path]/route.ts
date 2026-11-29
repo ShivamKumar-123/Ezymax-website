@@ -30,6 +30,8 @@ const ROUTES: Route[] = [
   { method: "GET", re: /^journeys(\/meta)?$/, perm: "marketing.read" },
   { method: "GET", re: R(`journeys/${ID}(/enrollments|/events)?`), perm: "marketing.read" },
   // configuration writes
+  { method: "GET", re: /^lot-rewards$/, perm: "marketing.read" },
+  { method: "PUT", re: /^lot-rewards\/state$/, perm: "marketing.write" },
   { method: "PUT", re: /^(settings|tiers)$/, perm: "marketing.write" },
   { method: "POST", re: /^(rules|catalogue|cashback\/programmes|bonuses\/campaigns|promos|banners|contests)$/, perm: "marketing.write" },
   { method: "PATCH", re: R(`(rules|catalogue|cashback/programmes|bonuses/campaigns|promos|banners|contests)/${ID}`), perm: "marketing.write" },
