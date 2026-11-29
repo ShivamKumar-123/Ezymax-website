@@ -20,6 +20,21 @@ through the wallet's existing credit path, with the idempotency key the sheet gi
 | `tests/` | `python -m unittest discover -s tests` — weighting, hold, size band, hedge overlap, partial close, exclusion order, ladder step-down, minimum trades per tier, revenue. `pytest tests` works too. |
 | `fixtures/` | Golden outputs of the 8–29 Nov 2026 window (see "Acceptance test"). |
 
+## The owner's switch and the cycles (from 29 Nov 2026)
+
+The Back Office (Marketing > Lot Rewards) holds the switch; the growth service stores it (`lot_rewards` table,
+`GET/PUT /v1/growth/admin/lot-rewards[/state|/status]`, `POST .../cycles`, tokenless `GET /public/lot-rewards`).
+`daily.py` reads it every run and obeys the state matrix in its docstring (`plan()` in `daily.py`,
+`tests/test_state.py`): running / closing / closed_now / closed, and "API unreachable" (keep counting, never pay,
+close or start). It reports back after every run (`PUT .../status`), closes a finished cycle into the history and,
+while running, rolls to cycle n+1 on END+1 (start END+1 00:00 server, 21 days, same rules tag, own folder
+`<ops>/cycles/<n>`, fresh enrolment, pool and payout keys, a new rules post + dashboard banner from
+`rules_text.py`). The live cycle is `<ops>/cycle.json`; `ops_common.Ops` points `LOT_REWARDS_CYCLE_FILE` at it so
+`config.CAMPAIGN_START/END`, `CYCLE_N`, `ALLOW_EARLY_CLOSE`, post and banner ids follow it (below the rules
+marker: the rules hash does not move). Cycle 1 has no early-termination clause, so "Close now" is refused for it;
+from cycle 2 the published text carries the clause and `closed_now` freezes the end at the owner's instant.
+The DONE marker is gone (the switch decides); PAUSE still stops everything (R11).
+
 ## Running cycle 1
 
 On the VPS as `ezymex`, with the service environment loaded (the database URLs are read from the environment and
