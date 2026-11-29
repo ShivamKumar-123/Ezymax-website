@@ -6,6 +6,7 @@
 pub mod admin;
 pub mod client;
 pub mod journeys;
+pub mod lot_rewards;
 pub mod public;
 
 use crate::audit::Actor;
@@ -53,6 +54,11 @@ pub fn router(st: AppState) -> Router {
         // Back Office
         .route("/v1/growth/admin/overview", get(admin::overview))
         .route("/v1/growth/admin/settings", get(admin::get_settings).put(admin::put_settings))
+        // Lot Rewards: the owner's switch (Back Office), the runner's status feed and cycle history (internal token)
+        .route("/v1/growth/admin/lot-rewards", get(lot_rewards::get))
+        .route("/v1/growth/admin/lot-rewards/state", put(lot_rewards::put_state))
+        .route("/v1/growth/admin/lot-rewards/status", put(lot_rewards::put_status))
+        .route("/v1/growth/admin/lot-rewards/cycles", post(lot_rewards::post_cycle))
         .route("/v1/growth/admin/tiers", get(admin::get_tiers).put(admin::put_tiers))
         .route("/v1/growth/admin/rules", get(admin::rules).post(admin::create_rule))
         .route("/v1/growth/admin/rules/{id}", patch(admin::patch_rule))
@@ -100,6 +106,8 @@ pub fn router(st: AppState) -> Router {
         .layer(middleware::from_fn_with_state(st.clone(), internal_only));
     Router::new()
         .route("/health", get(health))
+        // tokenless: the marketing site reads the campaign state and dates (no client data)
+        .route("/public/lot-rewards", get(lot_rewards::public_status))
         .merge(v1)
         .fallback(|| async { (axum::http::StatusCode::NOT_FOUND, Json(json!({"error": {"code": "not_found", "message": "Not found."}}))) })
         .with_state(st)
