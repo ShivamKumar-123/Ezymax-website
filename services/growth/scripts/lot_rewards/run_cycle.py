@@ -226,7 +226,9 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
         dep = dep_override if dep_override is not None else deposits_at(deposits, uid, opted)
         tier = tier_for(dep)
         eq, src = equity_by_day(balances.get(uid, {}), (snapshots or {}).get(uid, {}))
-        paused = paused_days_from_equity(eq, tier) if equity_floor else frozenset()
+        # only days that have happened: the ledger export carries a row per window day up to the end date, and a
+        # future day's "balance" is just today's, so it must not be judged yet (a snapshot will decide it when it comes)
+        paused = frozenset(x for x in (paused_days_from_equity(eq, tier) if equity_floor else frozenset()) if x <= server_day(now))
         paused_in_window = sorted(x for x in paused if ws.date() <= x <= we.date())
         mine = by_user.get(uid, [])
         total, trades, syms, revenue_fee, revenue_full = D("0"), 0, set(), D("0"), D("0")
