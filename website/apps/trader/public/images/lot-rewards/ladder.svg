@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" role="img" aria-labelledby="t">
+  <title id="t">The four Lot Rewards tiers: 2, 15, 40 and 100 qualifying lots</title>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a110c"/>
+      <stop offset="1" stop-color="#0b0a0c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.85" cy="0.1" r="0.7">
+      <stop offset="0" stop-color="#ff5a1f" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bar" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ff5a1f"/>
+      <stop offset="1" stop-color="#ffb074"/>
+    </linearGradient>
+  </defs>
+  <rect width="960" height="640" rx="36" fill="url(#g)"/>
+  <rect width="960" height="640" rx="36" fill="url(#glow)"/>
+  <rect x="0.5" y="0.5" width="959" height="639" rx="36" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+  <g font-family="ui-monospace, 'Geist Mono', Menlo, monospace" fill="#f5f5f7">
+    <g>
+      <rect x="110" y="440" width="150" height="90" rx="14" fill="url(#bar)" opacity="0.55"/>
+      <text x="185" y="420" text-anchor="middle" font-size="26">2 lots</text>
+      <text x="185" y="570" text-anchor="middle" font-size="22" fill="#b4b4bd">Tier 1</text>
+    </g>
+    <g>
+      <rect x="310" y="370" width="150" height="160" rx="14" fill="url(#bar)" opacity="0.7"/>
+      <text x="385" y="350" text-anchor="middle" font-size="26">15 lots</text>
+      <text x="385" y="570" text-anchor="middle" font-size="22" fill="#b4b4bd">Tier 2</text>
+    </g>
+    <g>
+      <rect x="510" y="270" width="150" height="260" rx="14" fill="url(#bar)" opacity="0.85"/>
+      <text x="585" y="250" text-anchor="middle" font-size="26">40 lots</text>
+      <text x="585" y="570" text-anchor="middle" font-size="22" fill="#b4b4bd">Tier 3</text>
+    </g>
+    <g>
+      <rect x="710" y="130" width="150" height="400" rx="14" fill="url(#bar)"/>
+      <text x="785" y="110" text-anchor="middle" font-size="26">100 lots</text>
+      <text x="785" y="570" text-anchor="middle" font-size="22" fill="#b4b4bd">Tier 4</text>
+    </g>
+    <line x1="80" y1="530" x2="880" y2="530" stroke="#ffffff" stroke-opacity="0.18"/>
+    <text x="80" y="80" font-size="20" fill="#ff8a3d" letter-spacing="3">LOT REWARDS · QUALIFYING LOTS IN 21 DAYS</text>
+  </g>
+</svg>
