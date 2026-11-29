@@ -160,6 +160,21 @@ Hedge exclusion scope (2 Dec 2026): for Lot Rewards the hedge rule applies at ti
 nothing but the hedge rule counts toward tiers 1–2 (`qualifying_lots_t12`, `*_t12` columns). The leaderboard
 (Track B, the growth service's contests) keeps the full hedge rule.
 
+## Cycle operations (not rules)
+
+Per-cycle values live in `config.py` **below the `# ===== OPERATIONS` marker** and never enter the rules hash:
+`CAMPAIGN_START` / `CAMPAIGN_END` (server time), `REWARD_BASIS`, `POOL_CAP_USD`, `LEADERBOARD`, `OPTIN_MODE`,
+`NOTIFICATIONS`, `OPTINS_PATH`, `GATE_0`, `ELIGIBILITY`. The runner caps every window at `CAMPAIGN_END` and takes
+the reward basis from `REWARD_BASIS`. Cycle 1: 8–28 Dec 2026, `full_spread`, cap $1,500, no leaderboard, automatic
+enrolment, in-app notifications only (never email).
+
+`enrol.py` decides who is in (`OPTIN_MODE = auto`): `export` pulls KYC / staff e-mails / credited deposits / live
+accounts / IB self-referral flags; `enrol --as-of CAMPAIGN_START` writes `optins.csv` for every eligible client
+**and** `enrolment_decisions.csv` with a reason for every client, eligible or not, so support never has to guess;
+`validate` re-checks an `optins.csv` row by row (tier at the opt-in instant, eligibility, window start/end) into
+`optins_validated.csv`. Eligibility reasons, in order: `not_active`, `kyc_not_verified`, `staff`,
+`ib_self_referral`, `restricted_region`, `no_live_account`, `only_excluded_groups`, `below_min_deposit`.
+
 ## Rules this code holds to
 
 R1 re-run the acceptance test after any change here · R2 every zero has one of the six named reasons · R3 hold is

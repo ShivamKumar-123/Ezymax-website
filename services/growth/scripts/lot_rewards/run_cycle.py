@@ -47,9 +47,19 @@ HERE = pathlib.Path(__file__).resolve().parent
 # or a `config/` folder beside the script when it runs from a copy, or LOT_REWARDS_REPO
 REPO = next((p for p in (pathlib.Path(os.environ.get("LOT_REWARDS_REPO", "/nonexistent")), HERE, HERE.parents[3] if len(HERE.parents) > 3 else HERE) if (p / "config" / "instruments.json").exists()), HERE.parents[3] if len(HERE.parents) > 3 else HERE)
 def config_hash() -> str:
-    """sha256[:12] of config.py without its two RULES_* lines (so recording the hash in the file does not change it)."""
-    body = "\n".join(l for l in (HERE / "config.py").read_text(encoding="utf-8").splitlines() if not l.startswith("RULES_"))
-    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]
+    """sha256[:12] of the RULES part of config.py: everything above the `# ===== OPERATIONS` marker, without the two
+    RULES_* lines (so recording the hash in the file, and the per-cycle operations values below the marker, do not
+    change it). A rule change changes it; a date, cap or basis choice does not."""
+    lines = (HERE / "config.py").read_text(encoding="utf-8").splitlines()
+    rules = []
+    for l in lines:
+        if l.startswith("# ===== OPERATIONS"):
+            break
+        if not l.startswith("RULES_"):
+            rules.append(l)
+    while rules and not rules[-1].strip():  # the blank line(s) before the marker are not part of the rules
+        rules.pop()
+    return hashlib.sha256("\n".join(rules).encode("utf-8")).hexdigest()[:12]
 
 
 CONFIG_HASH = config_hash()
@@ -210,6 +220,9 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
     clients, deal_rows, no_rate = [], [], set()
     for uid, (opted, dep_override) in sorted(optins.items()):
         ws, we = window_for(opted, config.WINDOW_DAYS)
+        # a fixed campaign: every window ends at CAMPAIGN_END at the latest (late enrolments get a shorter window)
+        if getattr(config, "CAMPAIGN_END", None):
+            we = min(we, ts(config.CAMPAIGN_END))
         dep = dep_override if dep_override is not None else deposits_at(deposits, uid, opted)
         tier = tier_for(dep)
         eq, src = equity_by_day(balances.get(uid, {}), (snapshots or {}).get(uid, {}))
@@ -399,7 +412,7 @@ def main(argv=None):
     r.add_argument("--optins", required=True, help="CSV: user_id, opted_in_at (ISO), deposit_usd (optional override)")
     r.add_argument("--now", help="ISO instant the run is 'as of' (default: now)")
     r.add_argument("--out", required=True)
-    r.add_argument("--basis", choices=sorted(config.REWARDS), default=config.REWARD_BASIS_DEFAULT)
+    r.add_argument("--basis", choices=sorted(config.REWARDS), default=getattr(config, "REWARD_BASIS", config.REWARD_BASIS_DEFAULT))
     r.add_argument("--no-equity-floor", action="store_true", help="skip the equity-floor rule (comparison runs only)")
     r.add_argument("--snapshots", help="equity_snapshots.csv from snapshot_equity.py (default: <data>/equity_snapshots.csv if present)")
     r.set_defaults(fn=cmd_run)
@@ -408,7 +421,7 @@ def main(argv=None):
     c.add_argument("--out", required=True)
     c.add_argument("--window-start")
     c.add_argument("--window-end")
-    c.add_argument("--basis", choices=sorted(config.REWARDS), default=config.REWARD_BASIS_DEFAULT)
+    c.add_argument("--basis", choices=sorted(config.REWARDS), default=getattr(config, "REWARD_BASIS", config.REWARD_BASIS_DEFAULT))
     c.add_argument("--tier-asof", choices=("optin", "end"), default="end", help="deposits counted at opt-in (the rule) or at the window end (how the calibration was done)")
     c.add_argument("--no-equity-floor", action="store_true")
     c.add_argument("--legacy", action="store_true", help="reproduce the design document's calibration exactly (no open-time boundary, no equity floor) and check its targets")

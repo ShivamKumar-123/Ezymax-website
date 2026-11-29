@@ -102,3 +102,28 @@ CALIBRATION_TARGETS = {"qualifying_lots_total": D("271"), "p99": D("143"), "p90"
 # groups whose accounts never take part (copy/PAMM investors, MAM masters, prop) and the only account kind that does
 EXCLUDED_GROUPS = frozenset({"copy", "copy-netting", "pamm", "mam", "prop"})
 LIVE_KIND = "live"
+
+# ===== OPERATIONS (per cycle; not rules - below this marker nothing enters the rules hash) ======================
+# Cycle 1, set by the operator (client-reports/cycle-1-inputs.md). Dates are server time (GMT+3).
+CAMPAIGN_START = "2026-12-08T00:00:00+03:00"
+CAMPAIGN_END = "2026-12-28T23:59:59+03:00"
+REWARD_BASIS = "full_spread"  # overrides REWARD_BASIS_DEFAULT for this cycle
+POOL_CAP_USD = 1500  # overrides the placeholder above; allocation by completion time, then a waiting list
+LEADERBOARD = "skip"  # Track B not run in cycle 1
+OPTIN_MODE = "auto"  # every eligible client is enrolled at CAMPAIGN_START; later eligible clients on their first eligible day
+NOTIFICATIONS = "in-app"  # banners only; no email, ever
+OPTINS_PATH = "/home/ezymex/lot-rewards/optins.csv"
+GATE_0 = "waived-by-operator"  # existing restricted-regions handling and standard risk warning apply unchanged
+# Who is enrolled: KYC verified, lifetime credited deposits >= $100 at CAMPAIGN_START, an active live account in a
+# group that takes part, not staff, not a partner trading an account they introduced (the IB service's
+# self-referral flag, unless cleared), not in a restricted region. The platform has no country block list in code
+# today (per-client restrictions only), so `countries_excluded` is empty and recorded as such.
+ELIGIBILITY = {
+    "kyc_status": ["verified"],
+    "min_lifetime_deposits_usd": 100,
+    "groups_excluded": sorted(EXCLUDED_GROUPS),
+    "exclude_staff_emails": True,
+    "exclude_ib_self_referral": True,
+    "countries_excluded": [],
+    "user_status": ["active"],
+}
