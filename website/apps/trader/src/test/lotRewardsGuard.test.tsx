@@ -56,14 +56,22 @@ describe('Lot Rewards + Trading Competition date guard', () => {
   it('with cycle 2 and window 2 live, every surface shows their dates and none of cycle 1 or window 1', async () => {
     const html = await surfaces(cycle2, window2);
     for (const s of [...CYCLE1, ...WINDOW1]) expect(leaks(html, s), `"${s}" leaked`).toBe(false);
-    for (const s of ['20 December 2026', '9 January 2027', 'Lot Rewards · Cycle 2', 'Reach a tier', '10 January 2027', '31 December – 29 January 2027 · 30 days', 'LIVE · 31 December – 29 January 2027', 'window 2']) expect(html, s).toContain(s);
+    for (const s of ['20 December 2026', '9 January 2027', 'Lot Rewards · Cycle 2', 'Reach a tier', '10 January 2027', 'LIVE · 31 December – 29 January 2027', 'window 2']) expect(html, s).toContain(s);
   });
 
   it('with cycle 1 and window 1 live, every surface shows their dates and none of cycle 2 or window 2', async () => {
     const html = await surfaces(cycle1, window1);
     for (const s of [...CYCLE2, ...WINDOW2]) expect(leaks(html, s), `"${s}" leaked`).toBe(false);
-    for (const s of ['29 November 2026', '19 December 2026', 'Lot Rewards · Cycle 1', '20 December 2026', '1 December – 30 December 2026 · 30 days', 'LIVE · 1 December – 30 December 2026', 'window 1']) expect(html, s).toContain(s);
+    for (const s of ['29 November 2026', '19 December 2026', 'Lot Rewards · Cycle 1', '20 December 2026', 'LIVE · 1 December – 30 December 2026', 'window 1']) expect(html, s).toContain(s);
     // "20 December 2026" above is the payout day of cycle 1 (the day after the window) - a derived date, not a literal
+  });
+
+  it('keeps the competition window off the homepage section and on the rules page', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation((u: string) => Promise.resolve({ ok: true, json: async () => (String(u).includes('competition') ? window1 : cycle1) })));
+    const band = render(await TradingCompetitionBand()).container.textContent ?? '';
+    const rules = render(await CompetitionRulesPage()).container.textContent ?? '';
+    for (const s of ['1 December', '30 December', '30 days', '2026']) expect(band, s).not.toContain(s);
+    for (const s of ['1 December 2026', '30 December 2026']) expect(rules, s).toContain(s);
   });
 
   it('lists both programmes in the nav and footer only while they are open', () => {
