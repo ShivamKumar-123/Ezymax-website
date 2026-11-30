@@ -10,7 +10,7 @@
  */
 
 export const LOT_REWARDS = {
-  href: '/lot-rewards',
+  href: '/trade-to-win',
 } as const;
 
 /** The card section's short copy: nothing longer than one line, nothing that explains mechanics. */
@@ -37,6 +37,20 @@ export const HOW = [
   { n: '01', t: 'You are in', d: 'Live, verified account with $100+ deposited — you’re in, no sign-up to the promotion.' },
   { n: '02', t: 'Trade inside the window', d: 'Closed trades held 30 minutes or more count.' },
   { n: '03', t: 'Reach a tier', d: 'The reward lands in your wallet after verification.' },
+] as const;
+
+/**
+ * The conditions block of the Trade to Win page: seven rows, every sentence quoted from the published rules text
+ * (rules_text.py) or from WHAT_COUNTS. The trading timeline's window is supplied by the page from the live cycle.
+ */
+export const CONDITIONS = [
+  { t: 'Trading timeline', d: 'Volume counts on close. A position still open when the window ends is not counted, whatever its age.' },
+  { t: 'Eligible clients', d: 'A verified (KYC-complete) client aged 18+, with an active real (live) trading account in a Standard, Pro, VIP or Cent group, and at least $100 of credited deposits in total. Not included: demo accounts, copy-trading follower and PAMM investor accounts, MAM master accounts, prop accounts, Ezymex staff, and partners trading on accounts they introduced.' },
+  { t: 'Minimum hold time', d: '30 minutes from the position’s open time to its close time, both server time. A position closed by stop loss, take profit, stop-out, or by Ezymex under the Client Agreement before 30 minutes does not count; the rule is mechanical and applies whatever triggered the close.' },
+  { t: 'Excluded instruments', d: 'Cryptocurrencies (including BTCUSD, ETHUSD, XRPUSD, SOLUSD and every other crypto CFD), stock CFDs and Ezymex FX Options are not counted. FX majors ×1.00 · all other FX pairs ×0.80 · gold, silver, platinum, palladium, indices, energies and commodities ×0.30.' },
+  { t: 'Withdrawals', d: 'Withdrawals are permitted throughout the campaign. Your account equity must be at least 50% of your tier’s qualifying deposit at each daily rollover (00:00 server time); while below, trades closed that day are not counted, and volume already counted is never removed.' },
+  { t: 'Fair play', d: 'Grounds for disqualification: breach of the Client Agreement, use of more than one client profile, trading on a third party’s account, collusion between accounts to generate volume, or an unresolved identity check.' },
+  { t: 'Disputes', d: 'Decisions are notified with the reason; appeal to support@ezymex.com within 14 days, answered within 14 days. Your trade log is available from support on request, showing each closed trade in the window with its qualifying lots or the rule that excluded it.' },
 ] as const;
 
 /** Plain-language summary of what counts; each value is quoted from the rules. */

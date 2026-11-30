@@ -129,7 +129,7 @@ ALLOW_EARLY_CLOSE = bool(_CYCLE.get("allowEarlyClose", False))  # cycle 1: False
 PER_CLIENT_FEE_CAP = bool(_CYCLE.get("perClientFeeCap", False))  # cycle 1: False (not a published term of cycle 1); True from cycle 2
 CLIENT_AREA_POST_ID = _CYCLE.get("postId", 3)  # the rules post in the Client Area (/updates/<id>)
 DASHBOARD_BANNER_ID = _CYCLE.get("bannerId", 4)  # the dashboard banner of the live cycle
-PUBLIC_RULES_URL = "https://ezymex.com/lot-rewards"
+PUBLIC_RULES_URL = "https://ezymex.com/trade-to-win"  # the Lot Rewards page, reskinned as "Trade to Win" (the old path 301s here)
 # The published text's own label (rules_text.terms_version): sha256[:12] of the wording -> label. A wording change
 # yields a new hash and an unlabelled "terms-<hash>" until added here (tests/test_state.py guards the two known ones).
 TERMS_VERSIONS = {"3e5fbe7e17f7": "terms-v1", "a0899518c9b5": "terms-v2", "19de28e47647": "terms-v3"}  # v1 = cycle 1's exact text; v2 = + early-termination clause; v3 = + per-client fee cap (cycle 2 on)

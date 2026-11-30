@@ -1,4 +1,4 @@
-import { ChevronDown, Clock, Hash, Layers, LineChart, Lock, PiggyBank, Ruler, Scale, ShieldCheck, Trophy, UserCheck, Wallet, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Clock, Gavel, ShieldCheck, Timer, UserCheck, Wallet, XCircle, type LucideIcon } from 'lucide-react';
 import { PageHero } from '@/components/ui/PageHero';
 import { GridLines, Reveal } from '@/components/ui/Section';
 import { Headline } from '@/components/motion/Headline';
@@ -7,17 +7,17 @@ import { RiskNote } from '@/components/ui/RiskNote';
 import { CtaBand } from '@/components/ui/CtaBand';
 import { LOGIN_HREF, REGISTER_HREF } from '@/lib/crm';
 import { cn } from '@/lib/cn';
-import { COPY, HOW, STEP_DOWN, WHAT_COUNTS } from '@/content/lotRewards';
+import { CONDITIONS, COPY, STEP_DOWN } from '@/content/lotRewards';
 import { CLOSED_MESSAGE, formatCycleDates, isLotRewardsOpen, ladderOf, type LotRewardsPublic } from '@/lib/lotRewardsStatus';
-import { LiveBadge, Surface, TierCards, TierCardsSkeleton, TierPills } from './TierCards';
+import { LiveBadge, Surface, TierCardsSkeleton, TierPills } from './TierCards';
+import { LadderShelf } from './LadderShelf';
 import { RulesMarkdown } from './RulesMarkdown';
 import '@/app/(legal)/legal.css';
 
 const asOf = (iso?: string) => (iso ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso)) : '');
 
-/** One icon per step and per "what counts" item, in the content's order. */
-const STEP_ICONS: LucideIcon[] = [UserCheck, LineChart, Trophy];
-const COUNT_ICONS: LucideIcon[] = [Scale, Clock, Ruler, Hash, Layers, Lock, ShieldCheck, Wallet, PiggyBank];
+/** One icon per condition row, in the content's order. */
+const CONDITION_ICONS: LucideIcon[] = [Timer, UserCheck, Clock, XCircle, Wallet, ShieldCheck, Gavel];
 
 function IconTile({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
   return (
@@ -27,7 +27,11 @@ function IconTile({ icon: Icon, className }: { icon: LucideIcon; className?: str
   );
 }
 
-/** The public page. Closed (the owner's switch): the message and the account CTA, nothing that reads as a live offer. */
+/**
+ * "Trade to Win" (/trade-to-win): the Lot Rewards programme in the ladder layout - the four live tiers as a product
+ * shelf, the conditions block (seven rows, every sentence from the published rules), the full rules collapsed, the
+ * version line. Closed (the owner's switch): the message and the account CTA, nothing that reads as a live offer.
+ */
 export function LotRewardsPageView({ status }: { status: LotRewardsPublic | null }) {
   if (!isLotRewardsOpen(status)) {
     return (
@@ -56,10 +60,10 @@ export function LotRewardsPageView({ status }: { status: LotRewardsPublic | null
   const d = formatCycleDates(status?.cycle);
   const rules = status?.rules ?? null;
   const tiers = ladderOf(status);
-  const how = HOW.map((s) => (s.n === '03' && d ? { ...s, t: `Reach a tier by ${d.endShort}` } : s));
+  const conditions = CONDITIONS.map((c, i) => (i === 0 && d ? { ...c, d: `${d.window}. ${c.d}` } : c));
   return (
     <>
-      {/* ── Hero: tight, the cards right under the headline ───────────── */}
+      {/* ── Hero: tight, the shelf right under the headline ───────────── */}
       <header className="relative isolate overflow-hidden">
         <div aria-hidden className="absolute inset-0 -z-10">
           <div className="glow-ember right-[-12%] top-[-30%] h-[70vh] w-[60vw] opacity-45 animate-glow-pulse" />
@@ -72,7 +76,7 @@ export function LotRewardsPageView({ status }: { status: LotRewardsPublic | null
               <span className="kicker fade-up-now" style={{ ['--d' as string]: '0.05s' }}>
                 {d ? d.kicker : 'LIVE NOW'}
               </span>
-              <Headline as="h1" now lines={[COPY.headline[0], <span key="b" className="text-fg-3">{COPY.headline[1]}</span>]} delay={0.1} className="t-h1 max-w-[16ch] text-balance" />
+              <Headline as="h1" now lines={['Trade to Win.', <span key="b" className="text-fg-3">{COPY.headline[1]}</span>]} delay={0.1} className="t-h1 max-w-[16ch] text-balance" />
               <p className="t-lead fade-up-now max-w-xl" style={{ ['--d' as string]: '0.4s' }}>
                 {COPY.pageLead}
               </p>
@@ -89,7 +93,7 @@ export function LotRewardsPageView({ status }: { status: LotRewardsPublic | null
           <h2 id="ladder-title" className="sr-only">
             Reward tiers
           </h2>
-          {tiers ? <TierCards tiers={tiers} className="mt-10 lg:mt-12" /> : <TierCardsSkeleton className="mt-10 lg:mt-12" />}
+          {tiers ? <LadderShelf tiers={tiers} days={d?.days ?? null} prizeLabels={rules?.prizeLabels} className="mt-10 lg:mt-12" /> : <TierCardsSkeleton className="mt-10 lg:mt-12" />}
           <TierPills className="mt-6" />
           <p className="t-body mt-8 max-w-2xl" data-reveal>
             {d ? `Credited to your wallet on ${d.payoutLong}. ` : ''}
@@ -99,41 +103,22 @@ export function LotRewardsPageView({ status }: { status: LotRewardsPublic | null
         </div>
       </header>
 
-      {/* ── How it works · What counts ────────────────────────────────── */}
-      <section className="relative overflow-hidden py-12 sm:py-16" aria-labelledby="how-title">
-        <div className="container-site relative grid gap-4 sm:gap-5 lg:grid-cols-[2fr_3fr]">
+      {/* ── Conditions: seven rows, every sentence from the published rules ── */}
+      <section className="relative overflow-hidden py-12 sm:py-16" aria-labelledby="conditions-title">
+        <div aria-hidden className="glow-ember left-[-20%] top-[10%] h-[70%] w-[60%] opacity-25" />
+        <div className="container-site relative">
           <Reveal className="flex">
             <Surface as="article" className="w-full">
-              <h2 id="how-title" className="kicker">
-                How it works
+              <h2 id="conditions-title" className="kicker">
+                Conditions
               </h2>
-              <ol className="mt-7 flex flex-col gap-6">
-                {how.map((s, i) => (
-                  <li key={s.n} className="flex gap-4">
-                    <IconTile icon={STEP_ICONS[i] ?? Trophy} />
+              <ul className="mt-7 grid gap-x-8 gap-y-6 md:grid-cols-2">
+                {conditions.map((c, i) => (
+                  <li key={c.t} className="flex gap-4">
+                    <IconTile icon={CONDITION_ICONS[i] ?? ShieldCheck} />
                     <div className="min-w-0">
-                      <p className="t-pixel text-[0.8rem] text-ember">{s.n}</p>
-                      <h3 className="mt-1 text-[15px] font-medium text-fg">{s.t}</h3>
-                      <p className="mt-1 text-[13.5px] leading-relaxed text-fg-3">{s.d}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </Surface>
-          </Reveal>
-
-          <Reveal delay={0.08} className="flex">
-            <Surface as="article" className="w-full">
-              <h2 id="counts-title" className="kicker">
-                What counts
-              </h2>
-              <ul className="mt-7 grid gap-x-6 gap-y-5 sm:grid-cols-2">
-                {WHAT_COUNTS.map((w, i) => (
-                  <li key={w.t} className="flex gap-3.5">
-                    <IconTile icon={COUNT_ICONS[i] ?? Scale} className="!h-8 !w-8 rounded-lg" />
-                    <div className="min-w-0">
-                      <h3 className="text-[14.5px] font-medium text-fg">{w.t}</h3>
-                      <p className="mt-0.5 text-[12.5px] leading-relaxed text-fg-3">{w.d}</p>
+                      <h3 className="text-[15px] font-medium text-fg">{c.t}</h3>
+                      <p className="mt-1 text-[13.5px] leading-relaxed text-fg-3">{c.d}</p>
                     </div>
                   </li>
                 ))}

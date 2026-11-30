@@ -1,0 +1,126 @@
+{
+  "state": "running",
+  "closedNowAt": null,
+  "window": {
+    "n": 2,
+    "start": "2026-12-31T00:00:00+03:00",
+    "end": "2027-01-29T23:59:59+03:00",
+    "rulesVersion": "competition-rules-v1",
+    "allowEarlyClose": true
+  },
+  "day": 2,
+  "updatedAt": "2027-01-01T21:35:00Z",
+  "tiers": [
+    {
+      "depositUsd": 100,
+      "entrants": 0,
+      "qualified": 0,
+      "gate": "n/a",
+      "prizes": [
+        {
+          "positionFrom": 1,
+          "positionTo": 1,
+          "positionLabel": "1st",
+          "name": "Royal Enfield Continental GT 650",
+          "image": null,
+          "icon": "bike"
+        },
+        {
+          "positionFrom": 2,
+          "positionTo": 10,
+          "positionLabel": "2nd–10th",
+          "name": "Luxury cruise trip",
+          "image": null,
+          "icon": "ship"
+        }
+      ]
+    },
+    {
+      "depositUsd": 300,
+      "entrants": 0,
+      "qualified": 0,
+      "gate": "n/a",
+      "prizes": [
+        {
+          "positionFrom": 1,
+          "positionTo": 1,
+          "positionLabel": "1st",
+          "name": "Mahindra Thar",
+          "image": null,
+          "icon": "car"
+        },
+        {
+          "positionFrom": 2,
+          "positionTo": 2,
+          "positionLabel": "2nd",
+          "name": "MacBook Air",
+          "image": null,
+          "icon": "laptop"
+        },
+        {
+          "positionFrom": 3,
+          "positionTo": 3,
+          "positionLabel": "3rd",
+          "name": "PlayStation 5",
+          "image": null,
+          "icon": "gamepad"
+        },
+        {
+          "positionFrom": 4,
+          "positionTo": 4,
+          "positionLabel": "4th",
+          "name": "Couple's cruise trip",
+          "image": null,
+          "icon": "ship"
+        }
+      ]
+    },
+    {
+      "depositUsd": 1000,
+      "entrants": 0,
+      "qualified": 0,
+      "gate": "n/a",
+      "prizes": [
+        {
+          "positionFrom": 1,
+          "positionTo": 1,
+          "positionLabel": "1st",
+          "name": "Mercedes",
+          "image": null,
+          "icon": "car"
+        },
+        {
+          "positionFrom": 2,
+          "positionTo": 2,
+          "positionLabel": "2nd",
+          "name": "Thailand trip + private jet experience",
+          "image": null,
+          "icon": "plane"
+        },
+        {
+          "positionFrom": 3,
+          "positionTo": 3,
+          "positionLabel": "3rd",
+          "name": "Private jet experience",
+          "image": null,
+          "icon": "plane"
+        }
+      ]
+    }
+  ],
+  "leaderboard": {
+    "100": [],
+    "300": [],
+    "1000": []
+  },
+  "eligibilityLine": "Self-directed retail accounts only. IB-referred and managed accounts are not eligible.",
+  "termsLine": "Terms & Conditions apply. Only the first-time deposit counts for the competition.",
+  "rules": {
+    "n": 2,
+    "md": "# Trading Competition — rules (window 2)\n\n**Window.** 31 December 2026, 00:00:00 to 29 January 2027, 23:59:59, server time (GMT+3). Ezymex may end a window early by notice in the Client Area; positions reached before the end time stand; nothing counts after it.\n\n**Entry.** Your first-time deposit — the first credited deposit ever on your Ezymex profile — made inside the window and of at least $100 enters you in the deposit tier it reaches: $100, $300 or $1,000. The tier is fixed by that first deposit; later deposits do not move you up, and an existing client cannot enter by topping up. Only the first-time deposit counts for the competition.\n\n**Ranking.** Entrants in a tier are ranked by qualifying lots closed inside the window, counted exactly as in Lot Rewards: lot weighting (FX majors ×1.00, other FX ×0.80, metals, indices, energies ×0.30; crypto, stock CFDs and FX Options count 0), a 30-minute minimum hold, the trade size band of your deposit tier, opened and closed inside the window, and not on a day the equity floor applied. Ties are broken by who reached their final lot count first (server time of the closing trade).\n\n**Eligibility.** Self-directed retail accounts only: a verified (KYC-complete) client aged 18+ with an active real account. Not eligible: accounts referred by an IB or partner, managed accounts, copy-trading follower, PAMM investor, MAM master and prop accounts, Ezymex staff and partners, and clients in restricted regions.\n\n**Equity floor.** Your equity must be at least 50% of your tier's deposit ($50 / $150 / $500) at each daily rollover (00:00 server time). While below — for example after a withdrawal — trades closed that day do not count; counting resumes the day after equity is restored. Withdrawals are permitted throughout the window.\n\n**Fair play.** Latency arbitrage, collusion between accounts, more than one client profile, trading on a third party's account or any breach of the Client Agreement disqualifies the entrant; disqualifications are logged with the reason and notified.\n\n**Cover gate.** A tier's prizes are awarded in full only when the tier's entrants generated trading-fee revenue (commission and spread) of at least 2.0 times the tier's total prize cost over the window. Otherwise the tier pays the cash alternative below instead of the prizes.\n\n**Cash alternative.** Each winning position receives its position share of 25% of the tier's fee revenue — 1st 60%, 2nd 20%, 3rd 10%, 4th to 10th 10% split equally — credited to the wallet as withdrawable credit on 30 January.\n\n**Minimum entrants.** A tier needs at least 10 qualified entrants (one qualifying trade or more). Below that, the tier's prizes roll to the next window.\n\n| Deposit tier | Position | Prize |\n|---|---|---|\n| $100 | 1st | Royal Enfield Continental GT 650 |\n| $100 | 2nd–10th | Luxury cruise trip |\n| $300 | 1st | Mahindra Thar |\n| $300 | 2nd | MacBook Air |\n| $300 | 3rd | PlayStation 5 |\n| $300 | 4th | Couple's cruise trip |\n| $1,000 | 1st | Mercedes |\n| $1,000 | 2nd | Thailand trip + private jet experience |\n| $1,000 | 3rd | Private jet experience |\n\n**How you are told.** In the Client Area only: in-app notices on day 7 (6 January), day 15 (14 January) and day 22 (21 January) of the window with your position and the lots to the next one. No e-mail is sent for this competition.\n\n**Verification.** Ezymex Finance computes every entrant's qualifying lots from the trading engine's deal records after the window ends, and a second independent run must match before any prize or credit is awarded. Physical prizes are dispatched by Ezymex after verification; the Client Area shows the status.\n\n**Disputes.** Decisions are notified with the reason; appeal to support@ezymex.com within 14 days, answered within 14 days.\n\n**Risk warning: CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage. Consider whether you understand how CFDs work and whether you can afford to take the high risk of losing your money.** A competition does not change that risk; never trade more than you can afford to lose to climb a ranking.\n\n---\n\nRules version `competition-rules-v1` · config hash `3f1c9a2b7e5d` · terms `comp-terms-v1` · window 2 terms published 31 December 2026.\n",
+    "rulesVersion": "competition-rules-v1",
+    "configHash": "3f1c9a2b7e5d",
+    "termsVersion": "comp-terms-v1",
+    "publishedAt": "2026-12-31T00:00:00+03:00"
+  }
+}

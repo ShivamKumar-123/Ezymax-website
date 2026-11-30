@@ -7,6 +7,7 @@ import { OptionsBand } from '@/components/home/OptionsBand';
 import { OptionsTeaser, WhyEzymex, StatsBand, AccountsTeaser, GlobalBand } from '@/components/home/HomeSections';
 import { CtaBand } from '@/components/ui/CtaBand';
 import { LotRewardsBand, LotRewardsBandSkeleton } from '@/components/home/LotRewardsBand';
+import { TradingCompetitionBand, TradingCompetitionBandSkeleton } from '@/components/home/TradingCompetitionBand';
 
 export const metadata: Metadata = {
   alternates: { canonical: '/' },
@@ -20,6 +21,9 @@ export default function HomePage() {
       <OptionsBand />
       <OptionsTeaser />
       <StatsBand />
+      <Suspense fallback={<TradingCompetitionBandSkeleton />}>
+        <TradingCompetitionBand />
+      </Suspense>
       <Suspense fallback={<LotRewardsBandSkeleton />}>
         <LotRewardsBand />
       </Suspense>

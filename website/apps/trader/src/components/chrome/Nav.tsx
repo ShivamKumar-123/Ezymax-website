@@ -26,15 +26,20 @@ function useApkLink() {
 
 export type LotRewardsNav = { open: boolean; note: string };
 
-/** NAV_MORE with the Lot Rewards entry following the owner's switch: gone when closed, its note the live cycle's end. */
-export function moreLinks(links: NavLink[], lotRewards?: LotRewardsNav): NavLink[] {
-  if (!lotRewards) return links;
-  return links.filter((l) => l.href !== '/lot-rewards' || lotRewards.open).map((l) => (l.href === '/lot-rewards' ? { ...l, note: lotRewards.note } : l));
+/** A programme's nav entry follows the owner's switch: gone when closed, its note the live one. */
+export function programmeLinks(links: NavLink[], href: string, p?: LotRewardsNav): NavLink[] {
+  if (!p) return links;
+  return links.filter((l) => l.href !== href || p.open).map((l) => (l.href === href ? { ...l, note: p.note } : l));
 }
 
-export default function Nav({ lotRewards }: { lotRewards?: LotRewardsNav } = {}) {
+/** NAV_MORE with the Trade to Win (Lot Rewards) and Trading Competition entries following their switches. */
+export function moreLinks(links: NavLink[], lotRewards?: LotRewardsNav, competition?: LotRewardsNav): NavLink[] {
+  return programmeLinks(programmeLinks(links, '/trade-to-win', lotRewards), '/trading-competition/rules', competition);
+}
+
+export default function Nav({ lotRewards, competition }: { lotRewards?: LotRewardsNav; competition?: LotRewardsNav } = {}) {
   const pathname = usePathname();
-  const more_ = moreLinks(NAV_MORE, lotRewards);
+  const more_ = moreLinks(NAV_MORE, lotRewards, competition);
   const apk = useApkLink();
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);

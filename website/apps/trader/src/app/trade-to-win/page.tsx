@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: '/lot-rewards' },
+    alternates: { canonical: '/trade-to-win' },
     openGraph: { title: `${title} | Ezymex`, description, images: [OG_IMAGE] },
     twitter: { card: 'summary_large_image', images: [OG_IMAGE.url] },
   };

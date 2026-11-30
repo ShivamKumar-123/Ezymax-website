@@ -5,6 +5,7 @@
 
 pub mod admin;
 pub mod client;
+pub mod competition;
 pub mod journeys;
 pub mod lot_rewards;
 pub mod public;
@@ -61,6 +62,16 @@ pub fn router(st: AppState) -> Router {
         .route("/v1/growth/admin/lot-rewards/rules", put(lot_rewards::put_rules))
         .route("/v1/growth/admin/lot-rewards/pause", put(lot_rewards::clear_pause))
         .route("/v1/growth/admin/lot-rewards/cycles", post(lot_rewards::post_cycle))
+        .route("/v1/growth/admin/lot-rewards/prize-labels", put(lot_rewards::put_prize_labels))
+        .route("/v1/growth/admin/competition", get(competition::get))
+        .route("/v1/growth/admin/competition/state", put(competition::put_state))
+        .route("/v1/growth/admin/competition/prizes", put(competition::put_prizes))
+        .route("/v1/growth/admin/competition/status", put(competition::put_status))
+        .route("/v1/growth/admin/competition/rules", put(competition::put_rules))
+        .route("/v1/growth/admin/competition/pause", put(competition::clear_pause))
+        .route("/v1/growth/admin/competition/windows", post(competition::post_window))
+        .route("/v1/growth/admin/competition/winners", post(competition::post_winners))
+        .route("/v1/growth/admin/competition/winners/{n}/{tier}/{position}/dispatch", post(competition::dispatch))
         .route("/v1/growth/admin/tiers", get(admin::get_tiers).put(admin::put_tiers))
         .route("/v1/growth/admin/rules", get(admin::rules).post(admin::create_rule))
         .route("/v1/growth/admin/rules/{id}", patch(admin::patch_rule))
@@ -110,6 +121,7 @@ pub fn router(st: AppState) -> Router {
         .route("/health", get(health))
         // tokenless: the marketing site reads the campaign state and dates (no client data)
         .route("/public/lot-rewards", get(lot_rewards::public_status))
+        .route("/public/competition", get(competition::public_status))
         .merge(v1)
         .fallback(|| async { (axum::http::StatusCode::NOT_FOUND, Json(json!({"error": {"code": "not_found", "message": "Not found."}}))) })
         .with_state(st)

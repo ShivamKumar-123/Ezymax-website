@@ -1,14 +1,21 @@
 import Link from 'next/link';
 import { EzymexLogo } from '@/components/brand/Logo';
-import { FOOTER_COLUMNS, LEGAL_LINKS } from '@/content/site';
+import { FOOTER_COLUMNS, LEGAL_LINKS, type NavLink } from '@/content/site';
 import { RISK_WARNING, OPTIONS_RISK } from '@/content/facts';
 import { BRAND_COPYRIGHT, BRAND_SUPPORT_EMAIL } from '@/lib/brand';
 import { CRM_URL, REGISTER_HREF, TRADER_URL } from '@/lib/crm';
 import { Button } from '@/components/ui/Button';
 import { Picture } from '@/components/ui/Picture';
 
-export default function Footer({ lotRewards }: { lotRewards?: { open: boolean; note: string } } = {}) {
-  const columns = lotRewards ? FOOTER_COLUMNS.map((c) => ({ ...c, links: c.links.filter((l) => l.href !== '/lot-rewards' || lotRewards.open).map((l) => (l.href === '/lot-rewards' ? { ...l, note: lotRewards.note } : l)) })) : FOOTER_COLUMNS;
+type Programme = { open: boolean; note: string };
+
+/** A programme's footer link follows the owner's switch: gone when closed, its note the live one. */
+function follow(links: NavLink[], href: string, p?: Programme): NavLink[] {
+  return p ? links.filter((l) => l.href !== href || p.open).map((l) => (l.href === href ? { ...l, note: p.note } : l)) : links;
+}
+
+export default function Footer({ lotRewards, competition }: { lotRewards?: Programme; competition?: Programme } = {}) {
+  const columns = FOOTER_COLUMNS.map((c) => ({ ...c, links: follow(follow(c.links, '/trade-to-win', lotRewards), '/trading-competition/rules', competition) }));
   return (
     <footer className="relative overflow-hidden bg-black">
       {/* Closing band: a single red beam on black (the image is pure black, so it sits on the footer seamlessly) */}

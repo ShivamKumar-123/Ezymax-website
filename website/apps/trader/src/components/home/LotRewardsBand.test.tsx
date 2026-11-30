@@ -46,7 +46,7 @@ describe('LotRewardsBand', () => {
     expect(screen.getByRole('heading', { level: 2, name: /Trade more\. Earn more\./ })).toBeInTheDocument();
     expect(screen.getByText('Live now — every eligible client is in automatically.')).toBeInTheDocument();
     for (const p of ['Hold ≥ 30 min', 'FX majors count 100%', 'Paid to your wallet']) expect(screen.getByText(p)).toBeInTheDocument();
-    expect(screen.getByText('Full rules').closest('a')).toHaveAttribute('href', '/lot-rewards');
+    expect(screen.getByText('Full rules').closest('a')).toHaveAttribute('href', '/trade-to-win');
     expect(screen.getByText('Open account').closest('a')).toHaveAttribute('href', expect.stringContaining('register'));
     expect(screen.getByText(/Risk warning:/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/how it works|what counts|All eligible clients are in automatically/i);
@@ -93,7 +93,7 @@ describe('LotRewardsBand', () => {
 
   it('uses no external image, script or font', () => {
     const root = path.resolve(__dirname, '../..');
-    const files = [path.join(root, 'components/home/LotRewardsBand.tsx'), ...walk(path.join(root, 'components/lot-rewards')), ...walk(path.join(root, 'app/lot-rewards')), path.join(root, 'content/lotRewards.ts')];
+    const files = [path.join(root, 'components/home/LotRewardsBand.tsx'), ...walk(path.join(root, 'components/lot-rewards')), ...walk(path.join(root, 'app/trade-to-win')), ...walk(path.join(root, 'app/trading-competition')), ...walk(path.join(root, 'components/competition')), path.join(root, 'components/home/TradingCompetitionBand.tsx'), path.join(root, 'content/lotRewards.ts')];
     for (const f of files) {
       const src = readFileSync(f, 'utf8');
       expect(src, f).not.toMatch(/src=["']https?:\/\//);

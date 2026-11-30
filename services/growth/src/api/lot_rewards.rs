@@ -41,13 +41,14 @@ fn row_json(r: &sqlx::postgres::PgRow) -> Value {
         "status": r.get::<sqlx::types::Json<Value>, _>("status").0,
         "pauseClearedAt": r.get::<Option<DateTime<Utc>>, _>("pause_cleared_at"),
         "pauseClearedBy": r.get::<Option<String>, _>("pause_cleared_by"),
+        "prizeLabels": r.get::<sqlx::types::Json<Value>, _>("prize_labels").0,
         "updatedAt": r.get::<DateTime<Utc>, _>("updated_at"),
     })
 }
 
 /// The published rules text of cycle `n` (None when the runner has not pushed it yet).
 async fn rules(st: &AppState, tenant: &str, n: i64) -> ApiResult<Option<Value>> {
-    let r = sqlx::query("SELECT n, rules_md, rules_version, config_hash, terms_version, published_at FROM lot_reward_rules WHERE tenant = $1 AND n = $2").bind(tenant).bind(n as i32).fetch_optional(&st.pool).await?;
+    let r = sqlx::query("SELECT n, rules_md, rules_version, config_hash, terms_version, prize_labels, published_at FROM lot_reward_rules WHERE tenant = $1 AND n = $2").bind(tenant).bind(n as i32).fetch_optional(&st.pool).await?;
     Ok(r.map(|r| {
         json!({
             "n": r.get::<i32, _>("n"),
@@ -55,6 +56,7 @@ async fn rules(st: &AppState, tenant: &str, n: i64) -> ApiResult<Option<Value>> 
             "rulesVersion": r.get::<String, _>("rules_version"),
             "configHash": r.get::<String, _>("config_hash"),
             "termsVersion": r.get::<String, _>("terms_version"),
+            "prizeLabels": r.get::<sqlx::types::Json<Value>, _>("prize_labels").0,
             "publishedAt": r.get::<DateTime<Utc>, _>("published_at"),
         })
     }))
@@ -64,7 +66,7 @@ async fn load(st: &AppState, tenant: &str) -> ApiResult<Value> {
     sqlx::query("INSERT INTO lot_rewards (tenant) VALUES ($1) ON CONFLICT (tenant) DO NOTHING").bind(tenant).execute(&st.pool).await?;
     // the columns by name: a `SELECT *` prepared before migration 0012 added columns stays cached on the pooler
     // ("cached plan must not change result type") until the connection is recycled
-    let r = sqlx::query("SELECT tenant, state, changed_at, changed_by, closed_now_at, cycle, status, pause_cleared_at, pause_cleared_by, updated_at FROM lot_rewards WHERE tenant = $1").bind(tenant).fetch_one(&st.pool).await?;
+    let r = sqlx::query("SELECT tenant, state, changed_at, changed_by, closed_now_at, cycle, status, pause_cleared_at, pause_cleared_by, prize_labels, updated_at FROM lot_rewards WHERE tenant = $1").bind(tenant).fetch_one(&st.pool).await?;
     Ok(row_json(&r))
 }
 
@@ -198,6 +200,9 @@ pub struct RulesBody {
     /// the label of the wording itself (terms-v1, terms-v2, ...), separate from the rules version
     #[serde(default, rename = "termsVersion")]
     terms_version: String,
+    /// the owner's product labels per tier, as rendered into this cycle's text (cycle 2 on)
+    #[serde(default, rename = "prizeLabels")]
+    prize_labels: Option<Value>,
 }
 
 /// `PUT /v1/growth/admin/lot-rewards/rules` (internal token): the runner stores a cycle's published rules text
@@ -211,8 +216,8 @@ pub async fn put_rules(State(st): State<AppState>, Tenant(tenant): Tenant, Json(
         return Err(invalid("rulesMd", "The full rules text (200 to 60,000 characters)."));
     }
     sqlx::query(
-        "INSERT INTO lot_reward_rules (tenant, n, rules_md, rules_version, config_hash, terms_version) VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (tenant, n) DO UPDATE SET rules_md = EXCLUDED.rules_md, rules_version = EXCLUDED.rules_version, config_hash = EXCLUDED.config_hash, terms_version = EXCLUDED.terms_version, published_at = CASE WHEN lot_reward_rules.rules_md = EXCLUDED.rules_md THEN lot_reward_rules.published_at ELSE now() END",
+        "INSERT INTO lot_reward_rules (tenant, n, rules_md, rules_version, config_hash, terms_version, prize_labels) VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (tenant, n) DO UPDATE SET rules_md = EXCLUDED.rules_md, rules_version = EXCLUDED.rules_version, config_hash = EXCLUDED.config_hash, terms_version = EXCLUDED.terms_version, prize_labels = EXCLUDED.prize_labels, published_at = CASE WHEN lot_reward_rules.rules_md = EXCLUDED.rules_md THEN lot_reward_rules.published_at ELSE now() END",
     )
     .bind(&tenant)
     .bind(b.n)
@@ -220,9 +225,47 @@ pub async fn put_rules(State(st): State<AppState>, Tenant(tenant): Tenant, Json(
     .bind(b.rules_version.trim())
     .bind(b.config_hash.trim())
     .bind(b.terms_version.trim())
+    .bind(sqlx::types::Json(b.prize_labels.clone().filter(Value::is_object).unwrap_or_else(|| json!({}))))
     .execute(&st.pool)
     .await?;
     Ok(Json(json!({"rules": rules(&st, &tenant, b.n as i64).await?})))
+}
+
+#[derive(Deserialize)]
+pub struct PrizeLabelsBody {
+    /// {"1": "MacBook Air", ...}: a product name per tier (1-4); an empty string clears a tier
+    labels: Value,
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+/// `PUT /v1/growth/admin/lot-rewards/prize-labels` (write): the owner's product label per tier for Trade to Win.
+/// Stored on the switch row; the runner copies it into the next cycle's published text (never cycle 1's). Audited.
+pub async fn put_prize_labels(State(st): State<AppState>, s: StaffCtx, Json(b): Json<PrizeLabelsBody>) -> ApiResult<Json<Value>> {
+    s.require(ROLES_WRITE)?;
+    let Some(obj) = b.labels.as_object() else { return Err(invalid("labels", "An object {\"1\": \"label\", ...}.")) };
+    let mut clean = serde_json::Map::new();
+    for (k, v) in obj {
+        if !matches!(k.as_str(), "1" | "2" | "3" | "4") {
+            return Err(invalid("labels", "Tiers 1 to 4 only."));
+        }
+        let Some(label) = v.as_str() else { return Err(invalid("labels", "Each label is a string.")) };
+        let label = label.trim();
+        if label.len() > 80 {
+            return Err(invalid("labels", "At most 80 characters."));
+        }
+        if !label.is_empty() {
+            clean.insert(k.clone(), json!(label));
+        }
+    }
+    let before = load(&st, &s.tenant).await?;
+    let mut tx = st.pool.begin().await?;
+    sqlx::query("UPDATE lot_rewards SET prize_labels = $2, updated_at = now() WHERE tenant = $1").bind(&s.tenant).bind(sqlx::types::Json(Value::Object(clean.clone()))).execute(&mut *tx).await?;
+    audit::record(&mut *tx, &s.tenant, &s.actor(), "lot_rewards.prize_labels", Some(format!("lot_rewards:{}", s.tenant)), Some(json!({"prizeLabels": before["prizeLabels"]})), Some(json!({"prizeLabels": Value::Object(clean)})), b.reason.as_deref()).await?;
+    tx.commit().await?;
+    let mut v = load(&st, &s.tenant).await?;
+    v["history"] = json!(history(&st, &s.tenant).await?);
+    Ok(Json(v))
 }
 
 #[derive(Deserialize)]

@@ -10,6 +10,7 @@ import CampaignForwarder from '@/components/util/CampaignForwarder';
 import OfferPopup from '@/components/util/OfferPopup';
 import { BRAND_NAME, BRAND_SUPPORT_EMAIL, SITE_URL } from '@/lib/brand';
 import { getLotRewardsStatus, navProps } from '@/lib/lotRewardsStatus';
+import { competitionNavProps, getCompetitionStatus } from '@/lib/competitionStatus';
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist', display: 'swap' });
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap', preload: false });
@@ -73,6 +74,7 @@ const SITE_LD = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lotRewards = navProps(await getLotRewardsStatus());
+  const competition = competitionNavProps(await getCompetitionStatus());
   return (
     <html
       lang="en"
@@ -89,9 +91,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        <Nav lotRewards={lotRewards} />
+        <Nav lotRewards={lotRewards} competition={competition} />
         <main id="main">{children}</main>
-        <Footer lotRewards={lotRewards} />
+        <Footer lotRewards={lotRewards} competition={competition} />
         <div aria-hidden className="grain" />
         <SmoothScroll />
         <RevealRoot />

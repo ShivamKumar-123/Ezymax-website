@@ -145,11 +145,13 @@ def website_expectations(new: Cycle, old: Cycle | None) -> tuple[list[str], list
     """What the public site must show after a roll (the new END, as the kicker and the nav note write it) and must
     not show any more (the old END)."""
     e = new.end_day()
-    must = [long_date(e), f"Live until {e.day} {e.strftime('%b')}"]
+    # the reskinned page (/trade-to-win) shows the window as the hero kicker and the payout day; the homepage band
+    # carries no date any more, so only the page's strings are checked
+    must = [long_date(e)]
     must_not = []
     if old and old.end_day() != e:
         oe = old.end_day()
-        must_not = [long_date(oe), f"Live until {oe.day} {oe.strftime('%b')}", oe.isoformat()]
+        must_not = [long_date(oe), oe.isoformat()]
     return must, must_not
 
 

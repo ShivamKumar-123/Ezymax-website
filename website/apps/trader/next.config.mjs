@@ -75,6 +75,9 @@ const nextConfig = {
       to('/trading/terminal/:path*', TRADER_URL),
       to('/advanced-chart', TRADER_URL),
 
+      /* Lot Rewards became "Trade to Win": the old address keeps working through a permanent redirect. */
+      { source: '/lot-rewards', destination: '/trade-to-win', permanent: true },
+
       /* Old marketing addresses: the new pages. */
       to('/trading/forex', '/markets?class=forex'),
       to('/trading/indices', '/markets?class=indices'),

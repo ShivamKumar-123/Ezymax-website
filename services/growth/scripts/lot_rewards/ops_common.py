@@ -332,7 +332,7 @@ def fetch_public(url: str, timeout: int = 30) -> str:
         return r.read().decode("utf-8", "replace")
 
 
-def website_check(must: list[str], must_not: list[str], pages: tuple[str, ...] = ("/lot-rewards", "/")) -> tuple[bool, str]:
+def website_check(must: list[str], must_not: list[str], pages: tuple[str, ...] = ("/trade-to-win", "/")) -> tuple[bool, str]:
     """The public site shows the live cycle: every `must` string on every page, no `must_not` string anywhere."""
     problems = []
     for path in pages:

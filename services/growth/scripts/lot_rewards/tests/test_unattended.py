@@ -136,8 +136,8 @@ class Payloads(unittest.TestCase):
 
     def test_website_expectations_after_the_roll(self):
         must, must_not = website_expectations(self.c2, Cycle.default())
-        self.assertEqual(must, ["9 January 2027", "Live until 9 Jan"])
-        self.assertEqual(must_not, ["19 December 2026", "Live until 19 Dec", "2026-12-19"])
+        self.assertEqual(must, ["9 January 2027"])
+        self.assertEqual(must_not, ["19 December 2026", "2026-12-19"])
 
 
 class CatchUp(unittest.TestCase):
