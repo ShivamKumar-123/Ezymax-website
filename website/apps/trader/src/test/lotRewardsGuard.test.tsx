@@ -42,13 +42,13 @@ describe('Lot Rewards date guard', () => {
   it('with cycle 2 live, every surface shows cycle-2 dates and no cycle-1 date', async () => {
     const html = await surfaces(cycle2);
     for (const s of CYCLE1) expect(html, `cycle-1 string "${s}" leaked`).not.toContain(s);
-    for (const s of ['20 December 2026', '9 January 2027', 'Live until 9 Jan', 'Reach a tier by 9 January', '10 January 2027']) expect(html, s).toContain(s);
+    for (const s of ['20 December 2026', '9 January 2027', '20 December – 9 January 2027 · 21 days', 'Lot Rewards · Cycle 2', 'Reach a tier by 9 January', '10 January 2027']) expect(html, s).toContain(s);
   });
 
   it('with cycle 1 live, every surface shows cycle-1 dates and no cycle-2 date', async () => {
     const html = await surfaces(cycle1);
     for (const s of CYCLE2) expect(html, `cycle-2 string "${s}" leaked`).not.toContain(s);
-    for (const s of ['29 November 2026', '19 December 2026', 'Live until 19 Dec', 'Reach a tier by 19 December', '20 December 2026']) expect(html, s).toContain(s);
+    for (const s of ['29 November 2026', '19 December 2026', '29 November – 19 December 2026 · 21 days', 'Lot Rewards · Cycle 1', 'Reach a tier by 19 December', '20 December 2026']) expect(html, s).toContain(s);
     // "20 December 2026" above is the payout day of cycle 1 (the day after the window) - a derived date, not a literal
   });
 

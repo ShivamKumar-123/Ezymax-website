@@ -67,7 +67,7 @@ export function TierCardsSkeleton({ className }: { className?: string }) {
           <span className="h-7 w-16 rounded-full bg-white/[0.06]" />
           <span className="mt-6 h-3 w-20 rounded bg-white/[0.05]" />
           <span className="mt-2 h-8 w-12 rounded bg-white/[0.07]" />
-          <span className="mt-5 h-3 w-14 rounded bg-white/[0.05]" />
+          <span className="mt-5 h-3 w-16 rounded bg-white/[0.05]" />
           <span className="mt-2 h-11 w-28 rounded bg-white/[0.08]" />
           <span className="mt-auto h-3 w-32 rounded bg-white/[0.05]" />
         </li>

@@ -66,11 +66,8 @@ describe('lotRewardsStatus', () => {
     expect(parseLadder(md)?.[3]).toEqual({ tier: 4, lots: 120, trades: 15, symbols: '3', symbolsMin: 3, reward: 1250 });
     expect(parseLadder('')).toBeNull();
     expect(parseLadder(null)).toBeNull();
-    expect(parseLadder('| Tier | Lots |
-|---|---|
-| 1 | 2 |')).toBeNull();
-    expect(parseLadder(cycle2.rules.md.replace('| 3 | 40 | 10 | 3 | $287 |
-', ''))).toBeNull();
+    expect(parseLadder(['| Tier | Lots |', '|---|---|', '| 1 | 2 |'].join('\n'))).toBeNull();
+    expect(parseLadder(cycle2.rules.md.replace('| 3 | 40 | 10 | 3 | $287 |', ''))).toBeNull();
     expect(ladderOf(null)).toBeNull();
     expect(ladderOf(status('running', cycle2.cycle))).toBeNull();
     expect(ladderOf(cycle2 as never)).toHaveLength(4);
