@@ -47,7 +47,14 @@ export function PrizeCard({ p, top }: { p: CompetitionPrize; top: boolean }) {
         )}
         {/* the text sits on the photograph: its own scrim and plate keep it legible on any image */}
         <span aria-hidden className="absolute inset-0 bg-[linear-gradient(180deg,rgba(7,7,10,0.5)_0%,rgba(7,7,10,0.05)_34%,rgba(7,7,10,0.62)_66%,rgba(7,7,10,0.92)_100%)]" />
-        <span className={cn('t-pixel absolute left-3 top-3 rounded-xl bg-ink/70 px-2.5 py-1 text-[1.5rem] leading-none backdrop-blur-sm sm:text-[1.8rem]', top ? 'text-ember-2' : 'text-fg')}>{p.positionLabel}</span>
+        <span
+          className={cn(
+            'absolute left-3 top-3 inline-flex items-center rounded-full border px-3 py-1.5 font-display text-[12px] font-semibold uppercase leading-none tracking-[0.12em] backdrop-blur-sm sm:text-[13px]',
+            top ? 'border-ember/50 bg-ink/75 text-ember-2' : 'border-white/15 bg-ink/70 text-fg',
+          )}
+        >
+          {p.positionLabel}
+        </span>
         <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
           <p className="text-[10.5px] uppercase tracking-[0.16em] text-fg-3">Prize</p>
           <p className="mt-1 text-[1.02rem] font-medium leading-snug text-fg drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)] sm:text-[1.12rem]">{p.name}</p>
@@ -78,7 +85,7 @@ export function PrizeCardsSkeleton({ className, n = 2 }: { className?: string; n
       {Array.from({ length: n }, (_, i) => (
         <li key={i} className={cn(EDGE, EDGE_PLAIN)} aria-hidden>
           <div className={cn(SURFACE, 'animate-pulse')}>
-            <span className="absolute left-3 top-3 h-9 w-20 rounded-xl bg-white/[0.07]" />
+            <span className="absolute left-3 top-3 h-7 w-20 rounded-full bg-white/[0.07]" />
             <span className="absolute bottom-5 left-4 h-3 w-12 rounded bg-white/[0.05]" />
             <span className="absolute bottom-10 left-4 h-5 w-40 rounded bg-white/[0.07]" />
           </div>
