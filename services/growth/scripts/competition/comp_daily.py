@@ -115,13 +115,16 @@ def terms_post_payload(window: Window, api: dict | None) -> dict:
     only (no e-mail, no push). Its content is replaced on every window."""
     prizes = (api or {}).get("prizes") or []
     return {
-        "kind": "post",
+        "kind": "post",  # a page of its own under Events & updates in the Client Area, never the dashboard carousel
+        "layout": "card",
+        "tone": "ember",
         "title": f"Trading Competition — terms (window {window.n})",
         "body": f"The published terms of the Trading Competition running {long_date(window.start_day())} to {long_date(window.end_day())}, server time.",
         "content": rules_md(window, prizes),
         "ctaLabel": "The terms",
         "ctaUrl": config.PUBLIC_RULES_URL,
-        "placement": "updates",
+        "imageUrl": None,
+        "placement": "dashboard",  # a post carries no slot; the service normalises this
         "countries": [],
         "kyc": ["verified"],
         "accountTypes": [],
