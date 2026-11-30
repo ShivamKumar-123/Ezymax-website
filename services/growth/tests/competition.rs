@@ -125,18 +125,20 @@ async fn the_prize_table_is_validated_replaced_and_audited() {
         let (s, body) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/competition/prizes", "marketing").json(&b).send().await.unwrap()).await;
         assert_eq!(s, 422, "{b} -> {body}");
     }
-    let ok = json!({"reason": "launch costs", "prizes": [
+    // a different set of positions is the NEXT window's set: the open window keeps what it published
+    let ok = json!({"scope": "next", "reason": "launch costs", "prizes": [
         {"depositTier": 100, "positionFrom": 1, "positionTo": 1, "name": "Royal Enfield Continental GT 650", "prizeCostUsd": 3800, "icon": "bike"},
         {"depositTier": 100, "positionFrom": 2, "positionTo": 10, "name": "Luxury cruise trip", "prizeCostUsd": 900, "image": "/images/competition/cruise.png"},
         {"depositTier": 1000, "positionFrom": 1, "positionTo": 1, "name": "Mercedes", "icon": "car"}
     ]});
     let (s, body) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/competition/prizes", "marketing").json(&ok).send().await.unwrap()).await;
     assert_eq!(s, 200, "{body}");
-    let prizes = body["prizes"].as_array().unwrap();
-    assert_eq!(prizes.len(), 3, "the table is replaced as a whole");
+    let prizes = body["prizesNext"].as_array().unwrap();
+    assert_eq!(prizes.len(), 3, "the pending set is replaced as a whole");
     assert_eq!(prizes[0]["prizeCostUsd"], json!(3800.0));
     assert_eq!(prizes[1]["image"], "/images/competition/cruise.png");
     assert!(prizes[2]["prizeCostUsd"].is_null());
+    assert_eq!(body["prizes"].as_array().unwrap().len(), 9, "the open window's set is untouched");
     let rows = e.audit_rows("competition.prizes").await;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].1.as_deref(), Some("launch costs"));
@@ -204,11 +206,6 @@ async fn the_runner_feeds_status_rules_windows_and_winners_and_the_owner_dispatc
 #[tokio::test]
 async fn the_public_status_needs_no_token_and_carries_no_id_cost_or_name() {
     let Some(e) = env().await else { return };
-    let (s, _) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/competition/prizes", "marketing").json(&json!({"prizes": [
-        {"depositTier": 100, "positionFrom": 1, "positionTo": 1, "name": "Royal Enfield Continental GT 650", "prizeCostUsd": 3800, "icon": "bike"},
-        {"depositTier": 100, "positionFrom": 2, "positionTo": 10, "name": "Luxury cruise trip", "prizeCostUsd": 900, "icon": "ship"}
-    ]})).send().await.unwrap()).await;
-    assert_eq!(s, 200);
     let (s, _) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/competition/status")
         .json(&json!({"window": {"n": 1, "start": "2026-12-01T00:00:00+03:00", "end": "2026-12-30T23:59:59+03:00", "rulesVersion": "competition-rules-v1", "allowEarlyClose": true},
                       "status": {"day": 3, "tiers": [{"depositUsd": 100, "entrants": 12, "qualified": 4, "feeRevenueUsd": 410.5, "prizeCostUsd": 4700, "gate": "cash", "gateFinal": false}],
@@ -229,12 +226,12 @@ async fn the_public_status_needs_no_token_and_carries_no_id_cost_or_name() {
     assert_eq!(tiers[0]["gate"], "n/a", "the gate is published only once a window closed (gateFinal)");
     assert_eq!(tiers[0]["prizes"][1]["positionLabel"], "2nd–10th");
     assert_eq!(tiers[0]["prizes"][0]["icon"], "bike");
-    assert_eq!(tiers[1]["prizes"], json!([]));
+    assert_eq!(tiers[1]["prizes"].as_array().unwrap().len(), 4, "the $300 tier's four published positions");
     assert_eq!(body["leaderboard"]["100"], json!([{"rank": 1, "name": "Trader #7", "lots": 12.4}]));
     assert_eq!(body["rules"]["termsVersion"], "comp-terms-v1");
     assert_eq!(body["eligibilityLine"], "Self-directed retail accounts only. IB-referred and managed accounts are not eligible.");
     let text = body.to_string();
-    for forbidden in ["prizeCostUsd", "3800", "userId", "email", "Jane Doe", "feeRevenueUsd"] {
+    for forbidden in ["prizeCostUsd", "costSource", "4500", "75000", "userId", "email", "Jane Doe", "feeRevenueUsd"] {
         assert!(!text.contains(forbidden), "public payload leaks {forbidden}: {text}");
     }
     e.drop().await;
