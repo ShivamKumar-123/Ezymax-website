@@ -70,7 +70,7 @@ async fn v(r: reqwest::Response) -> (u16, Value) {
 fn live_set(prizes: &[Value]) -> Vec<Value> {
     prizes
         .iter()
-        .map(|p| json!({"depositTier": p["depositTier"], "positionFrom": p["positionFrom"], "positionTo": p["positionTo"], "name": p["name"], "prizeCostUsd": p["prizeCostUsd"], "costSource": p["costSource"], "icon": p["icon"], "active": p["active"], "sort": p["sort"]}))
+        .map(|p| json!({"depositTier": p["depositTier"], "positionFrom": p["positionFrom"], "positionTo": p["positionTo"], "name": p["name"], "prizeCostUsd": p["prizeCostUsd"], "costSource": p["costSource"], "image": p["image"], "mediaId": p["mediaId"], "icon": p["icon"], "active": p["active"], "sort": p["sort"]}))
         .collect()
 }
 
@@ -258,6 +258,49 @@ async fn fulfilment_moves_through_its_states_and_records_the_wallet_txn() {
     let (_, _) = v(e.internal(reqwest::Method::POST, "/v1/growth/admin/competition/winners").json(&json!({"n": 1, "winners": [{"depositTier": 100, "position": 1, "userId": 55, "pseudonym": "Trader #7", "lots": 12.4, "prizeName": "Royal Enfield Continental GT 650", "awardKind": "prize"}]})).send().await.unwrap()).await;
     let body = e.get().await;
     assert_eq!(body["winners"][0]["dispatchStatus"], "delivered");
+    e.drop().await;
+}
+
+#[tokio::test]
+async fn a_prize_image_is_public_only_while_a_prize_carries_it() {
+    let Some(e) = env().await else { return };
+    // a 1x1 PNG, uploaded the way the Back Office uploads a prize image
+    let png: Vec<u8> = vec![
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+        0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+        0x42, 0x60, 0x82,
+    ];
+    let (s, body) = v(e.staff(reqwest::Method::POST, "/v1/growth/admin/media", "marketing").header("content-type", "image/png").body(png).send().await.unwrap()).await;
+    assert_eq!(s, 200, "{body}");
+    let id = body["id"].as_str().unwrap().to_string();
+
+    // nothing carries it yet: not public
+    let r = e.http.get(format!("{}/public/competition/media/{id}", e.base)).send().await.unwrap();
+    assert_eq!(r.status().as_u16(), 404);
+
+    // the owner sets it on a live prize (cosmetic): now the page can show it, with no token
+    let before = e.get().await;
+    let mut set = live_set(before["prizes"].as_array().unwrap());
+    set[0]["mediaId"] = json!(id);
+    let (s, after) = v(e.staff(reqwest::Method::PUT, "/v1/growth/admin/competition/prizes", "marketing").json(&json!({"scope": "live", "prizes": set, "reason": "prize image"})).send().await.unwrap()).await;
+    assert_eq!(s, 200, "{after}");
+    assert_eq!(after["prizes"][0]["mediaId"], id.as_str());
+    let r = e.http.get(format!("{}/public/competition/media/{id}", e.base)).send().await.unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    assert_eq!(r.headers().get("content-type").unwrap(), "image/png");
+
+    // the public payload carries the reference, never the bytes or a cost
+    let (_, pub_) = v(e.http.get(format!("{}/public/competition", e.base)).send().await.unwrap()).await;
+    assert_eq!(pub_["tiers"][0]["prizes"][0]["image"], format!("media:{id}"));
+    let text = pub_.to_string();
+    for forbidden in ["prizeCost", "costSource", "4500"] {
+        assert!(!text.contains(forbidden), "public payload leaks {forbidden}");
+    }
+    // an id nobody uses, and a malformed one, stay private
+    for bad in ["0123456789abcdef01234567", "not-an-id"] {
+        let r = e.http.get(format!("{}/public/competition/media/{bad}", e.base)).send().await.unwrap();
+        assert_eq!(r.status().as_u16(), 404, "{bad}");
+    }
     e.drop().await;
 }
 

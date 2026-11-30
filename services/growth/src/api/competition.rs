@@ -1058,8 +1058,8 @@ pub async fn public_media(State(st): State<AppState>, Path(id): Path<String>, he
     if !crate::media::valid_id(&id) {
         return Err(crate::error::ApiError::NotFound);
     }
-    let used: Option<i64> = sqlx::query_scalar("SELECT 1 FROM competition_prizes WHERE media_id = $1 LIMIT 1").bind(&id).fetch_optional(&st.pool).await?;
-    if used.is_none() {
+    let used: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM competition_prizes WHERE media_id = $1)").bind(&id).fetch_one(&st.pool).await?;
+    if !used {
         return Err(crate::error::ApiError::NotFound);
     }
     let (bytes, mime, sha) = crate::media::read(&st, &id).await?;
