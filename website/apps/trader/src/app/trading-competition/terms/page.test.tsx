@@ -76,6 +76,6 @@ describe('/trading-competition/terms', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => window1 }));
     const s = await getCompetitionStatus();
     expect(s?.rules?.rulesVersion).toBe('competition-rules-v1');
-    expect(s?.rules?.md).toContain('**Cover gate and the cash alternative.**');
+    expect(s?.rules?.md).toContain('**Cover gate.**');
   });
 });

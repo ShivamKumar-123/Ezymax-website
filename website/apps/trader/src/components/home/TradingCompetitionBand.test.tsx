@@ -103,7 +103,7 @@ describe('TradingCompetitionBand', () => {
 
   it('types no prize name, tier amount or date into the components', () => {
     const root = path.resolve(__dirname, '../..');
-    const src = ['components/home/TradingCompetitionBand.tsx', 'components/competition/TierPicker.tsx', 'components/competition/PrizeCards.tsx', 'components/competition/CompetitionRulesView.tsx', 'content/competition.ts', 'lib/competitionStatus.ts'].map((f) => readFileSync(path.join(root, f), 'utf8')).join('\n');
+    const src = ['components/home/TradingCompetitionBand.tsx', 'components/competition/TierPicker.tsx', 'components/competition/PrizeCards.tsx', 'components/competition/CompetitionTermsView.tsx', 'content/competition.ts', 'lib/competitionStatus.ts'].map((f) => readFileSync(path.join(root, f), 'utf8')).join('\n');
     for (const n of [...names(w1, 100), ...names(w1, 300), ...names(w1, 1000)]) expect(src, n).not.toContain(n);
     const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');  // the guard is about what the page renders, not what a comment explains
     expect(code).not.toMatch(/\$ ?(100|300|1,000|1000)\b/);
