@@ -17,8 +17,8 @@ export const LOT_REWARDS = {
 export const COPY = {
   eyebrow: 'Lot Rewards',
   headline: ['Trade more.', 'Earn more.'],
-  /** when the live window is unknown (service and cache both unavailable) */
-  sublineFallback: 'Live now — every eligible client is in automatically.',
+  /** no date on the band: the window is on the public page */
+  subline: 'Live now — every eligible client is in automatically.',
   /** the public page's hero line */
   pageLead: 'Every eligible client is in automatically. Reach a lot tier, get wallet credit.',
   topTier: 'Top tier',

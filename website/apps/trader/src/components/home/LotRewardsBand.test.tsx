@@ -44,7 +44,7 @@ describe('LotRewardsBand', () => {
     const { container } = render(<LotRewardsBandView status={c1} />);
     expect(screen.getByText('Lot Rewards · Cycle 1')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Trade more\. Earn more\./ })).toBeInTheDocument();
-    expect(screen.getByText('29 November – 19 December 2026 · 21 days')).toBeInTheDocument();
+    expect(screen.getByText('Live now — every eligible client is in automatically.')).toBeInTheDocument();
     for (const p of ['Hold ≥ 30 min', 'FX majors count 100%', 'Paid to your wallet']) expect(screen.getByText(p)).toBeInTheDocument();
     expect(screen.getByText('Full rules').closest('a')).toHaveAttribute('href', '/lot-rewards');
     expect(screen.getByText('Open account').closest('a')).toHaveAttribute('href', expect.stringContaining('register'));
@@ -54,10 +54,14 @@ describe('LotRewardsBand', () => {
     for (const card of within(screen.getByTestId('tier-cards')).getAllByRole('listitem')) expect(card.querySelector('a')).toBeNull();
   });
 
-  it('takes the live cycle dates from the public status, and shows none when they are unknown', () => {
+  it('shows the cycle number from the public status and never a date, with or without a cycle', () => {
+    for (const s of [c1, c2]) {
+      const { unmount, container } = render(<LotRewardsBandView status={s} />);
+      expect(container.textContent).not.toMatch(/\d{1,2} (November|December|January)|\d{4}/);
+      unmount();
+    }
     const { unmount } = render(<LotRewardsBandView status={c2} />);
     expect(screen.getByText('Lot Rewards · Cycle 2')).toBeInTheDocument();
-    expect(screen.getByText('20 December – 9 January 2027 · 21 days')).toBeInTheDocument();
     unmount();
     const { container } = render(<LotRewardsBandView status={null} />);
     expect(screen.getByText('Lot Rewards')).toBeInTheDocument();

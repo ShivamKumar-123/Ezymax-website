@@ -6,7 +6,7 @@ import { RiskNote } from '@/components/ui/RiskNote';
 import { TierCards, TierCardsSkeleton, TierPills } from '@/components/lot-rewards/TierCards';
 import { REGISTER_HREF } from '@/lib/crm';
 import { COPY, LOT_REWARDS } from '@/content/lotRewards';
-import { CLOSED_MESSAGE, formatCycleDates, getLotRewardsStatus, isLotRewardsOpen, ladderOf, type LotRewardsPublic } from '@/lib/lotRewardsStatus';
+import { CLOSED_MESSAGE, getLotRewardsStatus, isLotRewardsOpen, ladderOf, type LotRewardsPublic } from '@/lib/lotRewardsStatus';
 
 /* ── Lot Rewards: the prize board for the live cycle, between the numbers band and Why Ezymex ─────────────── */
 export async function LotRewardsBand() {
@@ -25,13 +25,12 @@ export function LotRewardsBandView({ status }: { status: LotRewardsPublic | null
       </section>
     );
   }
-  const d = formatCycleDates(status?.cycle);
   const tiers = ladderOf(status);
   return (
     <section id="lot-rewards" className="section relative overflow-hidden" aria-labelledby="lot-rewards-title">
       <div aria-hidden className="glow-ember right-[-20%] top-[-10%] h-[80%] w-[55%] opacity-30" />
       <div className="container-site relative">
-        <SectionHead id="lot-rewards-title" kicker={eyebrow(status?.cycle?.n)} lines={[COPY.headline[0], <span key="b" className="text-fg-3">{COPY.headline[1]}</span>]} lead={d ? d.windowBrief : COPY.sublineFallback} />
+        <SectionHead id="lot-rewards-title" kicker={eyebrow(status?.cycle?.n)} lines={[COPY.headline[0], <span key="b" className="text-fg-3">{COPY.headline[1]}</span>]} lead={COPY.subline} />
 
         {tiers ? <TierCards tiers={tiers} className="mt-12 lg:mt-16" /> : <TierCardsSkeleton className="mt-12 lg:mt-16" />}
 
@@ -55,7 +54,7 @@ export function LotRewardsBandSkeleton() {
   return (
     <section id="lot-rewards" className="section relative overflow-hidden" aria-labelledby="lot-rewards-title" aria-busy="true">
       <div className="container-site relative">
-        <SectionHead id="lot-rewards-title" kicker={COPY.eyebrow} lines={[COPY.headline[0], <span key="b" className="text-fg-3">{COPY.headline[1]}</span>]} lead={COPY.sublineFallback} />
+        <SectionHead id="lot-rewards-title" kicker={COPY.eyebrow} lines={[COPY.headline[0], <span key="b" className="text-fg-3">{COPY.headline[1]}</span>]} lead={COPY.subline} />
         <TierCardsSkeleton className="mt-12 lg:mt-16" />
         <TierPills className="mt-6" />
         <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-4">
