@@ -29,7 +29,7 @@ export function TierCard({ t, top, steps }: { t: LadderTier; top: boolean; steps
     <div className={cn('group', EDGE, top ? EDGE_TOP : EDGE_PLAIN)}>
       <div className={SURFACE} data-testid={`tier-card-${t.tier}`}>
         {/* watermark numeral + sheen */}
-        <span aria-hidden className={cn('t-pixel pointer-events-none absolute -right-1 -top-4 select-none text-[6.5rem] leading-none transition-colors duration-500', top ? 'text-ember/[0.12] group-hover:text-ember/[0.2]' : 'text-white/[0.035] group-hover:text-white/[0.07]')}>
+        <span aria-hidden className={cn('t-pixel pointer-events-none absolute right-4 top-3 select-none text-[4.6rem] leading-none transition-colors duration-500 sm:right-5 sm:text-[5.6rem]', top ? 'text-ember/[0.12] group-hover:text-ember/[0.2]' : 'text-white/[0.035] group-hover:text-white/[0.07]')}>
           {t.tier}
         </span>
         <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.25),transparent)]" />
@@ -40,8 +40,8 @@ export function TierCard({ t, top, steps }: { t: LadderTier; top: boolean; steps
             <span className={cn('h-1.5 w-1.5 rounded-full', top ? 'bg-ember shadow-[0_0_8px_#ff5a1f]' : 'bg-fg-3')} aria-hidden />
             Tier {t.tier}
           </span>
-          {top && <span className="inline-flex h-7 items-center whitespace-nowrap rounded-full bg-ember px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink shadow-[0_0_24px_rgba(255,90,31,0.45)] sm:text-[10.5px]">{COPY.topTier}</span>}
         </div>
+        {top && <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded-b-lg bg-ember px-3 py-1 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-ink shadow-[0_0_24px_rgba(255,90,31,0.5)] sm:text-[10px]">{COPY.topTier}</span>}
 
         {/* the ladder rail: one segment per tier, filled up to this one */}
         <div className="relative mt-5 flex gap-1" aria-hidden>
@@ -57,7 +57,7 @@ export function TierCard({ t, top, steps }: { t: LadderTier; top: boolean; steps
         <PixelStat value={t.reward} prefix="$" className={cn('t-pixel relative mt-1.5 block text-[2.5rem] sm:text-[3.1rem] lg:text-[3.3rem]', top ? 'text-ember-grad drop-shadow-[0_0_18px_rgba(255,90,31,0.35)]' : 'text-fg')} />
 
         <p className="relative mt-auto flex items-center gap-2 pt-5 text-[12px] text-fg-3 sm:text-[12.5px]">
-          <span className="hairline h-px w-6 shrink-0" aria-hidden />
+          <span className="hairline hidden h-px w-6 shrink-0 sm:block" aria-hidden />
           {symbolsLine(t)}
         </p>
       </div>
