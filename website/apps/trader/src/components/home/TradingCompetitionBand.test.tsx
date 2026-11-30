@@ -12,11 +12,10 @@ const w2 = window2 as CompetitionPublic;
 const names = (w: CompetitionPublic, dep: number) => w.tiers.find((t) => t.depositUsd === dep)!.prizes.map((p) => p.name);
 
 describe('TradingCompetitionBand', () => {
-  it('renders the live badge, the title, the window line and the three deposit pills from the payload', () => {
+  it('renders the live badge, the title and the three deposit pills from the payload', () => {
     render(<TradingCompetitionBandView status={w1} />);
     expect(screen.getByText('Live campaign')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Trading Competition' })).toBeInTheDocument();
-    expect(screen.getByText('1 December – 30 December 2026 · 30 days')).toBeInTheDocument();
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['Deposit $100', 'Deposit $300', 'Deposit $1,000']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
@@ -53,15 +52,18 @@ describe('TradingCompetitionBand', () => {
     expect(screen.getByText(/Risk warning:/)).toBeInTheDocument();
   });
 
-  it('takes the window from the payload and shows no date when it is unknown', () => {
-    const { unmount } = render(<TradingCompetitionBandView status={w2} />);
-    expect(screen.getByText('31 December – 29 January 2027 · 30 days')).toBeInTheDocument();
-    unmount();
-    const { container } = render(<TradingCompetitionBandView status={{ ...w1, window: {} }} />);
-    expect(screen.getByText('Live now — rank by lots inside the window.')).toBeInTheDocument();
+  it('never prints the window dates, whatever the payload carries (they are published on the rules page)', () => {
     // textContent concatenates (a prize name ending in a number, then a position label), so the guard is
     // on real date shapes, not on any four digits
-    expect(container.textContent).not.toMatch(/\d{1,2} (November|December|January)|\b20\d\d\b/);
+    const dates = /\d{1,2} (November|December|January)|\b20\d\d\b|\d+ days/;
+    for (const payload of [w1, w2, { ...w1, window: {} }]) {
+      const { unmount, container } = render(<TradingCompetitionBandView status={payload as CompetitionPublic} />);
+      expect(container.textContent, JSON.stringify(payload.window)).not.toMatch(dates);
+      expect(screen.getAllByRole('tab').length).toBe(3);
+      unmount();
+    }
+    const { container } = render(<TradingCompetitionBandSkeleton />);
+    expect(container.textContent).not.toMatch(dates);
   });
 
   it('renders the skeleton with three pill placeholders and reserved cards, and the cards skeleton without tiers', () => {

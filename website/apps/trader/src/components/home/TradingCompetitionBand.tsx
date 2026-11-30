@@ -8,7 +8,7 @@ import { TierPicker } from '@/components/competition/TierPicker';
 import { PrizeCardsSkeleton } from '@/components/competition/PrizeCards';
 import { REGISTER_HREF } from '@/lib/crm';
 import { COMPETITION_COPY } from '@/content/competition';
-import { COMPETITION_CLOSED_MESSAGE, COMPETITION_RULES_HREF, competitionDates, getCompetitionStatus, isCompetitionOpen, type CompetitionPublic } from '@/lib/competitionStatus';
+import { COMPETITION_CLOSED_MESSAGE, COMPETITION_RULES_HREF, getCompetitionStatus, isCompetitionOpen, type CompetitionPublic } from '@/lib/competitionStatus';
 
 /* ── Trading Competition: the homepage offer, directly above the Lot Rewards band ─────────────────────────── */
 export async function TradingCompetitionBand() {
@@ -58,15 +58,15 @@ export function TradingCompetitionBandView({ status }: { status: CompetitionPubl
       </Shell>
     );
   }
-  const d = competitionDates(status);
   const tiers = status?.tiers ?? [];
+  // the window's dates belong to the published terms: they are on /trading-competition/rules, not on the homepage
   return (
     <Shell>
       <div className="flex flex-col gap-5">
         <LiveCampaignBadge className="self-start" />
-        <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} lead={d ? d.windowBrief : COMPETITION_COPY.sublineFallback} />
+        <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
       </div>
-      <div className="mt-7 lg:mt-8">
+      <div className="mt-6">
         {tiers.length > 0 ? <TierPicker tiers={tiers} termsLine={status!.termsLine} eligibilityLine={status!.eligibilityLine} /> : <PrizeCardsSkeleton />}
       </div>
       <CtaRow />
@@ -81,9 +81,9 @@ export function TradingCompetitionBandSkeleton() {
     <Shell busy>
       <div className="flex flex-col gap-5">
         <LiveCampaignBadge className="self-start" />
-        <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} lead={COMPETITION_COPY.sublineFallback} />
+        <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
       </div>
-      <div className="mt-7 flex flex-wrap gap-2 lg:mt-8" aria-hidden data-testid="tier-pills-skeleton">
+      <div className="mt-6 flex flex-wrap gap-2" aria-hidden data-testid="tier-pills-skeleton">
         {[1, 2, 3].map((n) => (
           <span key={n} className="h-11 w-36 animate-pulse rounded-full bg-white/[0.06]" />
         ))}

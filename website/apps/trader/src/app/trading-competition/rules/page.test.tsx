@@ -9,6 +9,7 @@ import window2 from '@/test/fixtures/competition-window2.json';
 const w1 = window1 as CompetitionPublic;
 const w2 = window2 as CompetitionPublic;
 
+// the window's dates are published here (the homepage section carries none)
 describe('/trading-competition/rules', () => {
   afterEach(() => vi.unstubAllGlobals());
 

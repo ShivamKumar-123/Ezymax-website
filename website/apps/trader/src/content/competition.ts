@@ -12,8 +12,6 @@ export const COMPETITION_COPY = {
   badge: 'Live campaign',
   eyebrow: 'Trading Competition',
   title: 'Trading Competition',
-  /** when the live window is unknown (service and cache both unavailable) */
-  sublineFallback: 'Live now — rank by lots inside the window.',
   pillPrefix: 'Deposit',
   prizesLabel: 'Prizes by position',
   cta: 'Join the competition',

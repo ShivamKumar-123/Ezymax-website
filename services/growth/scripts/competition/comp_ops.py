@@ -334,7 +334,9 @@ def fetch_public(url: str, timeout: int = 30) -> str:
         return r.read().decode("utf-8", "replace")
 
 
-def website_check(must: list[str], must_not: list[str], pages: tuple[str, ...] = config.PUBLIC_PAGE_PATHS) -> tuple[bool, str]:
+def website_check(must: list[str], must_not: list[str], pages: tuple[str, ...] = config.PUBLIC_PAGE_PATHS, must_pages: tuple[str, ...] = config.PUBLIC_MUST_PATHS) -> tuple[bool, str]:
+    """The public site follows the live window: the new window's dates are checked where they are published (the
+    rules page - the homepage section carries no date), and the old window's dates must be gone from every page."""
     problems = []
     for path in pages:
         try:
@@ -342,13 +344,14 @@ def website_check(must: list[str], must_not: list[str], pages: tuple[str, ...] =
         except Exception as e:  # noqa: BLE001
             problems.append(f"{path}: fetch failed ({str(e)[:80]})")
             continue
-        for m in must:
-            if m not in html:
-                problems.append(f"{path}: missing '{m}'")
+        if path in must_pages:
+            for m in must:
+                if m not in html:
+                    problems.append(f"{path}: missing '{m}'")
         for m in must_not:
             if m in html:
                 problems.append(f"{path}: still shows '{m}'")
-    return (not problems), ("; ".join(problems) if problems else f"ok: {', '.join(must)} shown; {', '.join(must_not) or 'nothing'} absent")
+    return (not problems), ("; ".join(problems) if problems else f"ok: {', '.join(must)} shown on {', '.join(must_pages)}; {', '.join(must_not) or 'nothing'} absent from {', '.join(pages)}")
 
 
 class External:
@@ -389,6 +392,6 @@ class External:
 
     def check_site(self, must: list[str], must_not: list[str]) -> tuple[bool, str]:
         if not self.live:
-            self._would("CHECK ezymex.com", {"must": must, "mustNot": must_not})
+            self._would("CHECK ezymex.com", {"must": must, "mustOn": list(config.PUBLIC_MUST_PATHS), "mustNot": must_not, "mustNotOn": list(config.PUBLIC_PAGE_PATHS)})
             return True, "simulated"
         return website_check(must, must_not)

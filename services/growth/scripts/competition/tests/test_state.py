@@ -175,6 +175,30 @@ class Website(Rebind):
         self.assertEqual(must, ["29 January 2027"])
         self.assertEqual(must_not, ["30 December 2026", "2026-12-30"])
 
+    def test_the_new_dates_are_checked_where_they_are_published(self):
+        # the homepage section shows no date any more: the new window's dates are checked on the rules page, and
+        # the old window's dates must be gone from every public page
+        self.assertEqual(config.PUBLIC_MUST_PATHS, ("/trading-competition/rules",))
+        self.assertIn("/", config.PUBLIC_PAGE_PATHS)
+        self.assertIn("/trading-competition/rules", config.PUBLIC_PAGE_PATHS)
+
+    def test_a_homepage_without_the_date_does_not_fail_the_check(self):
+        import comp_ops
+
+        pages = {"/trading-competition/rules": "Competition period. 31 December 2026 to 29 January 2027", "/": "Trading Competition — deposit $100"}
+        real = comp_ops.fetch_public
+        comp_ops.fetch_public = lambda url, timeout=30: pages[url.replace(comp_ops.PUBLIC_SITE.rstrip("/"), "").split("?")[0]]
+        try:
+            ok, detail = comp_ops.website_check(["29 January 2027"], ["30 December 2026"])
+            self.assertTrue(ok, detail)
+            # the old window's dates anywhere still fail it
+            pages["/"] = "Trading Competition — ends 30 December 2026"
+            ok, detail = comp_ops.website_check(["29 January 2027"], ["30 December 2026"])
+            self.assertFalse(ok)
+            self.assertIn("/: still shows '30 December 2026'", detail)
+        finally:
+            comp_ops.fetch_public = real
+
 
 class Rules(Rebind):
     def setUp(self):
