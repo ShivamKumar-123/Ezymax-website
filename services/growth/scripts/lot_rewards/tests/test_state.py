@@ -14,7 +14,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import config  # noqa: E402
 from daily import actions_for, plan, status_body  # noqa: E402
 from ops_common import CYCLE_FILE_ENV, Cycle, Ops, frozen_end, next_cycle  # noqa: E402
-from rules_text import EARLY_CLOSE_CLAUSE, closed_line, rules_md  # noqa: E402
+from rules_text import EARLY_CLOSE_CLAUSE, closed_line, rules_md, terms_hash, terms_version  # noqa: E402
 
 END = 21  # cycle 1: 21 days
 
@@ -158,10 +158,17 @@ class RulesText(unittest.TestCase):
         self.assertNotIn(EARLY_CLOSE_CLAUSE, t)
         self.assertIn("in-app notices at day 10 (8 December) and day 17 (15 December)", t)
         self.assertIn("on 20 December (the day after the window ends)", t)
-        self.assertIn("published 2026-11-29; live from 2026-11-29 00:00 server time by operator decision.", t)
+        self.assertIn("· config hash `d589602c8b69` · terms `terms-v1` · published 2026-11-29; live from 2026-11-29 00:00 server time by operator decision.", t)
         published = pathlib.Path(os.environ.get("LOT_REWARDS_PUBLISHED_RULES", "/nonexistent"))
-        if published.exists():  # client-reports/cycle-1-rules-published.md (outside the repo)
-            self.assertEqual(t.strip(), published.read_text(encoding="utf-8").replace("\r\n", "\n").strip())
+        if published.exists():  # client-reports/cycles/cycle-1/cycle-1-rules-published.md (outside the repo): identical apart from the terms token
+            self.assertEqual(t.replace(" · terms `terms-v1`", "").strip(), published.read_text(encoding="utf-8").replace("\r\n", "\n").strip())
+
+    def test_terms_versions_are_labelled_and_the_cycle_2_wording_differs(self):
+        self.assertEqual(terms_version(Cycle.default()), "terms-v1")
+        self.assertEqual(terms_version(next_cycle(Cycle.default())), "terms-v2")
+        self.assertEqual(terms_version(next_cycle(next_cycle(Cycle.default()))), "terms-v2", "cycle 3 has the same wording as cycle 2")
+        self.assertNotEqual(terms_hash(False), terms_hash(True))
+        self.assertEqual(sorted(config.TERMS_VERSIONS.values()), ["terms-v1", "terms-v2"], "a wording change needs a new label in config.TERMS_VERSIONS")
 
     def test_cycle_2_text_has_the_clause_and_its_own_dates(self):
         t = rules_md(next_cycle(Cycle.default()), published=date(2026, 12, 20))
@@ -169,7 +176,7 @@ class RulesText(unittest.TestCase):
         self.assertIn(f"**Campaign period.** 20 December 2026, 00:00:00 to 9 January 2027, 23:59:59, server time (GMT+3). {EARLY_CLOSE_CLAUSE}\n", t)
         self.assertIn("in-app notices at day 10 (29 December) and day 17 (5 January)", t)
         self.assertIn("on 10 January (the day after the window ends)", t)
-        self.assertIn("Rules version `cycle-1-rules-v1` · config hash `d589602c8b69` · cycle 2 terms published 2026-12-20.", t)
+        self.assertIn("Rules version `cycle-1-rules-v1` · config hash `d589602c8b69` · terms `terms-v2` · cycle 2 terms published 2026-12-20.", t)
         # the qualifying rules themselves are the same text
         for s in ("**Minimum hold time.** 30 minutes", "| 4 | 100 | 15 | 3 | $717 |", "**Reward pool.** $1,500 in total."):
             self.assertIn(s, t)

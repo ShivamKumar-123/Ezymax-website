@@ -151,15 +151,17 @@ async fn the_runner_pushes_the_rules_text_and_the_public_status_serves_the_live_
     let md1 = format!("# Lot Rewards — rules (cycle 1)\n\n**Campaign period.** 29 November 2026 to 19 December 2026.\n{}", "x".repeat(300));
     let md2 = format!("# Lot Rewards — rules (cycle 2)\n\n**Campaign period.** 20 December 2026 to 9 January 2027. Ezymex may end a cycle early by notice in the Client Area.\n{}", "y".repeat(300));
     for (n, md) in [(1, &md1), (2, &md2)] {
-        let (s, body) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/rules").json(&json!({"n": n, "rulesMd": md, "rulesVersion": "cycle-1-rules-v1", "configHash": "d589602c8b69"})).send().await.unwrap()).await;
+        let (s, body) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/rules").json(&json!({"n": n, "rulesMd": md, "rulesVersion": "cycle-1-rules-v1", "configHash": "d589602c8b69", "termsVersion": format!("terms-v{n}")})).send().await.unwrap()).await;
         assert_eq!(s, 200, "{body}");
         assert_eq!(body["rules"]["n"], n);
+        assert_eq!(body["rules"]["termsVersion"], format!("terms-v{n}"));
     }
     // a too-short text is refused; a re-push of the same text keeps publishedAt
     let (s, _) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/rules").json(&json!({"n": 3, "rulesMd": "short", "rulesVersion": "v", "configHash": "h"})).send().await.unwrap()).await;
     assert_eq!(s, 422);
     let (_, first) = v(e.http.get(format!("{}/public/lot-rewards", e.base)).send().await.unwrap()).await;
     assert_eq!(first["rules"]["n"], 1, "no cycle block yet: cycle 1");
+    assert_eq!(first["rules"]["termsVersion"], "terms-v1");
     assert_eq!(first["rules"]["md"].as_str().unwrap(), format!("{}\n", md1.trim_end()));
     let (s, _) = v(e.internal(reqwest::Method::PUT, "/v1/growth/admin/lot-rewards/rules").json(&json!({"n": 1, "rulesMd": md1, "rulesVersion": "cycle-1-rules-v1", "configHash": "d589602c8b69"})).send().await.unwrap()).await;
     assert_eq!(s, 200);
@@ -172,6 +174,8 @@ async fn the_runner_pushes_the_rules_text_and_the_public_status_serves_the_live_
     assert_eq!(body["rules"]["n"], 2);
     assert!(body["rules"]["md"].as_str().unwrap().contains("end a cycle early"));
     assert_eq!(body["rules"]["configHash"], "d589602c8b69");
+    assert_eq!(body["rules"]["termsVersion"], "terms-v2", "the text label follows the cycle; the rules version does not");
+    assert_eq!(body["cycle"]["rulesVersion"], "cycle-1-rules-v1");
     e.drop().await;
 }
 

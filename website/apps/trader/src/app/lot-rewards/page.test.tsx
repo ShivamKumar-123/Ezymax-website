@@ -20,7 +20,7 @@ describe('/lot-rewards', () => {
       expect(screen.getAllByText(`$${t.reward.toLocaleString('en-US')}`).length).toBeGreaterThan(0);
     }
     expect(screen.getAllByText(/29 November 2026, 00:00:00 to 19 December 2026, 23:59:59, server time \(GMT\+3\)/).length).toBeGreaterThan(0);
-    expect(screen.getByTestId('rules-version')).toHaveTextContent('Rules version cycle-1-rules-v1 · config hash d589602c8b69 · cycle 1');
+    expect(screen.getByTestId('rules-version')).toHaveTextContent('Rules cycle-1-rules-v1 · config d589602c8b69 · terms terms-v1 · cycle 1');
     expect(screen.getByText('Reach a tier by 19 December')).toBeInTheDocument();
     // the risk warning carries full weight twice on the page, plus the published rules' own section
     expect(screen.getAllByText(/Risk warning:/).length).toBeGreaterThanOrEqual(2);
@@ -32,7 +32,7 @@ describe('/lot-rewards', () => {
     expect(screen.getByText(/Ezymex may end a cycle early by notice in the Client Area; tiers reached before the end time are paid in full; nothing counts after it\./)).toBeInTheDocument();
     expect(screen.getAllByText(/20 December 2026, 00:00:00 to 9 January 2027, 23:59:59/).length).toBeGreaterThan(0);
     expect(screen.getByText('Reach a tier by 9 January')).toBeInTheDocument();
-    expect(screen.getByTestId('rules-version')).toHaveTextContent('cycle 2');
+    expect(screen.getByTestId('rules-version')).toHaveTextContent('Rules cycle-1-rules-v1 · config d589602c8b69 · terms terms-v2 · cycle 2');
     expect(screen.getByText('$717', { selector: 'td' })).toBeInTheDocument();
   });
 

@@ -1,10 +1,15 @@
 """The published rules text of a cycle (the Client Area post and the public page's source), generated from the
-cycle's dates. The qualifying rules never change between cycles (frozen tag `cycle-1-rules-v1`); only the dates,
-the day-10 / day-17 notice dates and, from cycle 2, the early-termination clause under "Campaign period" differ.
-Cycle 1 reproduces client-reports/cycle-1-rules-published.md byte for byte (tests/test_state.py)."""
+cycle's dates. The qualifying rules never change between cycles (frozen tag `cycle-1-rules-v1`, config hash);
+only the dates, the day-10 / day-17 notice dates and, from cycle 2, the early-termination clause under "Campaign
+period" differ. The *text* has its own label, `termsVersion`: a hash of the generated wording (dates normalised)
+looked up in config.TERMS_VERSIONS - "terms-v1" is cycle 1's exact text, "terms-v2" the text with the clause; any
+future wording change produces a new hash and so a new, unlabelled version until the map is extended (a test
+guards this). Cycle 1 reproduces client-reports/cycle-1-rules-published.md byte for byte apart from the added
+"terms `terms-v1`" token (tests/test_state.py)."""
 
 from __future__ import annotations
 
+import hashlib
 import pathlib
 import sys
 from datetime import date, timedelta
@@ -15,6 +20,11 @@ from ops_common import Cycle  # noqa: E402
 
 EARLY_CLOSE_CLAUSE = "Ezymex may end a cycle early by notice in the Client Area; tiers reached before the end time are paid in full; nothing counts after it."
 
+# the two canonical cycles the terms hash is computed on (dates fixed, so only the wording moves the hash)
+_CANON_V1 = Cycle(n=1, start="2026-11-29T00:00:00+03:00", end="2026-12-19T23:59:59+03:00", rulesVersion="cycle-1-rules-v1", allowEarlyClose=False)
+_CANON_V2 = Cycle(n=2, start="2026-12-20T00:00:00+03:00", end="2027-01-09T23:59:59+03:00", rulesVersion="cycle-1-rules-v1", allowEarlyClose=True)
+_CANON_PUBLISHED = date(2026, 12, 20)
+
 
 def long_date(d: date) -> str:
     return f"{d.day} {d.strftime('%B')} {d.year}"
@@ -24,16 +34,32 @@ def short_date(d: date) -> str:
     return f"{d.day} {d.strftime('%B')}"
 
 
+def terms_hash(allow_early_close: bool) -> str:
+    """sha256[:12] of the wording (the text rendered for a canonical cycle, without the terms token)."""
+    canon = _CANON_V2 if allow_early_close else _CANON_V1
+    return hashlib.sha256(_render(canon, _CANON_PUBLISHED, "").encode("utf-8")).hexdigest()[:12]
+
+
+def terms_version(cycle: Cycle) -> str:
+    """"terms-v1" (cycle 1's text), "terms-v2" (with the clause), or "terms-<hash>" for wording not yet labelled."""
+    h = terms_hash(cycle.allowEarlyClose)
+    return config.TERMS_VERSIONS.get(h, f"terms-{h}")
+
+
 def rules_md(cycle: Cycle, published: date | None = None) -> str:
+    return _render(cycle, published, f" · terms `{terms_version(cycle)}`")
+
+
+def _render(cycle: Cycle, published: date | None, terms_token: str) -> str:
     s, e = cycle.start_day(), cycle.end_day()
     pay = e + timedelta(days=1)
     d10, d17 = s + timedelta(days=9), s + timedelta(days=16)
     cap = f"${config.POOL_CAP_USD:,}"
     clause = f" {EARLY_CLOSE_CLAUSE}" if cycle.allowEarlyClose else ""
     if cycle.n == 1:
-        footer = f"Rules version `{cycle.rulesVersion}` · config hash `{config.RULES_CONFIG_HASH}` · published 2026-11-29; live from 2026-11-29 00:00 server time by operator decision."
+        footer = f"Rules version `{cycle.rulesVersion}` · config hash `{config.RULES_CONFIG_HASH}`{terms_token} · published 2026-11-29; live from 2026-11-29 00:00 server time by operator decision."
     else:
-        footer = f"Rules version `{cycle.rulesVersion}` · config hash `{config.RULES_CONFIG_HASH}` · cycle {cycle.n} terms published {(published or cycle.start_day()).isoformat()}."
+        footer = f"Rules version `{cycle.rulesVersion}` · config hash `{config.RULES_CONFIG_HASH}`{terms_token} · cycle {cycle.n} terms published {(published or cycle.start_day()).isoformat()}."
     return f"""# Lot Rewards — rules (cycle {cycle.n})
 
 **Campaign period.** {long_date(s)}, 00:00:00 to {long_date(e)}, 23:59:59, server time (GMT+3).{clause}
@@ -97,10 +123,14 @@ def closed_line(cycle: Cycle, closed_now: bool) -> str:
 if __name__ == "__main__":
     import argparse
 
-    p = argparse.ArgumentParser(description="Print the rules text of a cycle (default: the live one from --ops).")
+    p = argparse.ArgumentParser(description="Print the rules text of a cycle (default: the live one from --ops), or the terms hashes.")
     p.add_argument("--ops")
     p.add_argument("--cycle", type=int, help="print the text of this cycle number, rolled from the live one")
+    p.add_argument("--hashes", action="store_true", help="print the two terms hashes (for config.TERMS_VERSIONS)")
     a = p.parse_args()
+    if a.hashes:
+        print(f"terms-v1 {terms_hash(False)}\nterms-v2 {terms_hash(True)}")
+        sys.exit(0)
     from ops_common import Ops, next_cycle
 
     c = Ops(pathlib.Path(a.ops)).cycle if a.ops else Cycle.default()

@@ -37,6 +37,8 @@ export type LotRewards = {
     lastError?: string | null;
     lastErrorAt?: string | null;
     warnings?: string[];
+    configHash?: string;
+    termsVersion?: string;
     websiteCheck?: { ok?: boolean; checkedAt?: string; detail?: string } | null;
     updatedAt?: string;
   };
@@ -183,7 +185,10 @@ export function LiveLotRewards() {
                   </Chip>
                 </div>
                 <div className="mt-2 text-[13px] text-fg-2">
-                  Cycle {n} · {day(cy.start)} – {day(cy.end)} · day {st.day ?? "—"} of 21 · rules <span className="font-mono text-[12px]">{cy.rulesVersion ?? "—"}</span>
+                  Cycle {n} · {day(cy.start)} – {day(cy.end)} · day {st.day ?? "—"} of 21 ·{" "}
+                  <span className="font-mono text-[12px]">
+                    Rules {cy.rulesVersion ?? "—"} · config {st.configHash ?? "—"} · terms {st.termsVersion ?? "—"} · cycle {n}
+                  </span>
                 </div>
                 <div className="mt-1 text-[12.5px] text-fg-3">
                   {d.state === "running" && <>Next payout {payoutDay} · next cycle starts {st.nextCycleStart ? day(st.nextCycleStart) : payoutDay} automatically</>}

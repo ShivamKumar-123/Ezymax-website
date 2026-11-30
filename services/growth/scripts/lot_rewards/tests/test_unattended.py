@@ -120,8 +120,8 @@ class Payloads(unittest.TestCase):
 
     def test_rules_payload_and_cycle_1_text_unchanged(self):
         r1, r2 = rules_payload(Cycle.default()), rules_payload(self.c2)
-        self.assertEqual((r1["n"], r1["rulesVersion"], r1["configHash"]), (1, "cycle-1-rules-v1", "d589602c8b69"))
-        self.assertEqual((r2["n"], r2["rulesVersion"], r2["configHash"]), (2, "cycle-1-rules-v1", "d589602c8b69"))
+        self.assertEqual((r1["n"], r1["rulesVersion"], r1["configHash"], r1["termsVersion"]), (1, "cycle-1-rules-v1", "d589602c8b69", "terms-v1"))
+        self.assertEqual((r2["n"], r2["rulesVersion"], r2["configHash"], r2["termsVersion"]), (2, "cycle-1-rules-v1", "d589602c8b69", "terms-v2"))
         self.assertNotIn(EARLY_CLOSE_CLAUSE, r1["rulesMd"])
         self.assertIn(EARLY_CLOSE_CLAUSE, r2["rulesMd"])
         self.assertIn("published 2026-11-29; live from 2026-11-29 00:00 server time by operator decision.", r1["rulesMd"])

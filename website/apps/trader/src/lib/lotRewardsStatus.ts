@@ -14,7 +14,7 @@ import path from 'node:path';
  */
 export type LotRewardsState = 'running' | 'closing' | 'closed_now' | 'closed';
 export type LotRewardsCycle = { n?: number; start?: string; end?: string; rulesVersion?: string; allowEarlyClose?: boolean };
-export type LotRewardsRules = { n: number; md: string; rulesVersion: string; configHash: string; publishedAt: string };
+export type LotRewardsRules = { n: number; md: string; rulesVersion: string; configHash: string; termsVersion?: string; publishedAt: string };
 export type LotRewardsPublic = {
   state: LotRewardsState;
   closedNowAt: string | null;

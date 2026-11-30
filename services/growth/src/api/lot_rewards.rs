@@ -47,13 +47,14 @@ fn row_json(r: &sqlx::postgres::PgRow) -> Value {
 
 /// The published rules text of cycle `n` (None when the runner has not pushed it yet).
 async fn rules(st: &AppState, tenant: &str, n: i64) -> ApiResult<Option<Value>> {
-    let r = sqlx::query("SELECT n, rules_md, rules_version, config_hash, published_at FROM lot_reward_rules WHERE tenant = $1 AND n = $2").bind(tenant).bind(n as i32).fetch_optional(&st.pool).await?;
+    let r = sqlx::query("SELECT n, rules_md, rules_version, config_hash, terms_version, published_at FROM lot_reward_rules WHERE tenant = $1 AND n = $2").bind(tenant).bind(n as i32).fetch_optional(&st.pool).await?;
     Ok(r.map(|r| {
         json!({
             "n": r.get::<i32, _>("n"),
             "md": r.get::<String, _>("rules_md"),
             "rulesVersion": r.get::<String, _>("rules_version"),
             "configHash": r.get::<String, _>("config_hash"),
+            "termsVersion": r.get::<String, _>("terms_version"),
             "publishedAt": r.get::<DateTime<Utc>, _>("published_at"),
         })
     }))
@@ -194,6 +195,9 @@ pub struct RulesBody {
     rules_version: String,
     #[serde(rename = "configHash")]
     config_hash: String,
+    /// the label of the wording itself (terms-v1, terms-v2, ...), separate from the rules version
+    #[serde(default, rename = "termsVersion")]
+    terms_version: String,
 }
 
 /// `PUT /v1/growth/admin/lot-rewards/rules` (internal token): the runner stores a cycle's published rules text
@@ -207,14 +211,15 @@ pub async fn put_rules(State(st): State<AppState>, Tenant(tenant): Tenant, Json(
         return Err(invalid("rulesMd", "The full rules text (200 to 60,000 characters)."));
     }
     sqlx::query(
-        "INSERT INTO lot_reward_rules (tenant, n, rules_md, rules_version, config_hash) VALUES ($1,$2,$3,$4,$5)
-         ON CONFLICT (tenant, n) DO UPDATE SET rules_md = EXCLUDED.rules_md, rules_version = EXCLUDED.rules_version, config_hash = EXCLUDED.config_hash, published_at = CASE WHEN lot_reward_rules.rules_md = EXCLUDED.rules_md THEN lot_reward_rules.published_at ELSE now() END",
+        "INSERT INTO lot_reward_rules (tenant, n, rules_md, rules_version, config_hash, terms_version) VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (tenant, n) DO UPDATE SET rules_md = EXCLUDED.rules_md, rules_version = EXCLUDED.rules_version, config_hash = EXCLUDED.config_hash, terms_version = EXCLUDED.terms_version, published_at = CASE WHEN lot_reward_rules.rules_md = EXCLUDED.rules_md THEN lot_reward_rules.published_at ELSE now() END",
     )
     .bind(&tenant)
     .bind(b.n)
     .bind(&md)
     .bind(b.rules_version.trim())
     .bind(b.config_hash.trim())
+    .bind(b.terms_version.trim())
     .execute(&st.pool)
     .await?;
     Ok(Json(json!({"rules": rules(&st, &tenant, b.n as i64).await?})))

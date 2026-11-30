@@ -51,7 +51,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
 from ops_common import Cycle, External, Ops, end_date, frozen_end, long_date, lot_rewards_get, next_cycle, server_midnight, sh, start_date, today_server  # noqa: E402
 from payout import allocate  # noqa: E402
-from rules_text import closed_line, rules_md  # noqa: E402
+from anon import anonymise_dir  # noqa: E402
+from rules_text import closed_line, rules_md, terms_version  # noqa: E402
 
 UTC = timezone.utc
 STATES = ("running", "closing", "closed_now", "closed")
@@ -136,7 +137,7 @@ def banner_payload(cycle: Cycle) -> dict:
 
 
 def rules_payload(cycle: Cycle) -> dict:
-    return {"n": cycle.n, "rulesMd": rules_md(cycle), "rulesVersion": cycle.rulesVersion, "configHash": config.RULES_CONFIG_HASH}
+    return {"n": cycle.n, "rulesMd": rules_md(cycle), "rulesVersion": cycle.rulesVersion, "configHash": config.RULES_CONFIG_HASH, "termsVersion": terms_version(cycle)}
 
 
 def website_expectations(new: Cycle, old: Cycle | None) -> tuple[list[str], list[str]]:
@@ -176,6 +177,8 @@ def status_body(ops: Ops, day: int, tot: int, act: int, fin: list[dict], paid_us
             "lastSuccessfulRun": datetime.now(UTC).isoformat(timespec="seconds"),
             "lastError": None,
             "lastErrorAt": None,
+            "configHash": config.RULES_CONFIG_HASH,
+            "termsVersion": terms_version(c),
             **(extra or {}),
         },
     }
@@ -264,9 +267,15 @@ def archive(ops: Ops, res: pathlib.Path) -> pathlib.Path:
     (a / "rules-published.md").write_text(rules_md(c), encoding="utf-8")
     inputs = {"cycle": c.to_json(), "rewardBasis": config.REWARD_BASIS, "poolCapUsd": config.POOL_CAP_USD, "payoutMode": config.PAYOUT_MODE, "notifications": config.NOTIFICATIONS, "optinMode": config.OPTIN_MODE, "leaderboard": config.LEADERBOARD, "tripwireMaxRewardShare": str(config.TRIPWIRE_MAX_REWARD_SHARE), "rulesVersion": config.RULES_VERSION, "configHash": config.RULES_CONFIG_HASH, "eligibility": config.ELIGIBILITY}
     (a / "inputs.md").write_text(f"# Lot Rewards — cycle {c.n} inputs\n\nWritten by daily.py at close. Operations values of the cycle (config.py below the rules marker + cycle.json); the rules themselves are the frozen tag.\n\n```json\n{json.dumps(inputs, indent=2, default=str)}\n```\n", encoding="utf-8")
-    for src, dst in ((res / f"cycle-{c.n}-results.md", "results.md"), (res / "finance.csv", "finance.csv"), (res / "lever_impact.csv", "lever_impact.csv")):
+    for src, dst in ((res / f"cycle-{c.n}-results.md", "results.md"), (res / "finance.csv", "finance.csv"), (res / "lever_impact.csv", "lever_impact.csv"), (res / "clients.csv", "clients.csv"), (res / "deals.csv", "deals.csv")):
         if src.exists():
             shutil.copy(src, a / dst)
+    # the anonymised copy for sharing: stable pseudonyms from <ops>/id-mapping.json (the fixtures' mapping)
+    mapping = ops.root / "id-mapping.json"
+    if not mapping.exists():
+        ops.log(f"WARN {mapping} missing: the anonymised archive uses fresh pseudonyms (not aligned with the fixtures)")
+    written = anonymise_dir(a, ops.archive / f"cycle-{c.n}-anon", mapping if mapping.exists() else None)
+    ops.log(f"archive/cycle-{c.n}-anon: {', '.join(written)}")
     return a
 
 

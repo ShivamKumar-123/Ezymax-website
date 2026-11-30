@@ -129,6 +129,9 @@ ALLOW_EARLY_CLOSE = bool(_CYCLE.get("allowEarlyClose", False))  # cycle 1: False
 CLIENT_AREA_POST_ID = _CYCLE.get("postId", 3)  # the rules post in the Client Area (/updates/<id>)
 DASHBOARD_BANNER_ID = _CYCLE.get("bannerId", 4)  # the dashboard banner of the live cycle
 PUBLIC_RULES_URL = "https://ezymex.com/lot-rewards"
+# The published text's own label (rules_text.terms_version): sha256[:12] of the wording -> label. A wording change
+# yields a new hash and an unlabelled "terms-<hash>" until added here (tests/test_state.py guards the two known ones).
+TERMS_VERSIONS = {"3e5fbe7e17f7": "terms-v1", "a0899518c9b5": "terms-v2"}  # v1 = cycle 1's exact text; v2 = + early-termination clause
 REWARD_BASIS = "full_spread"  # overrides REWARD_BASIS_DEFAULT for this cycle
 POOL_CAP_USD = 1500  # overrides the placeholder above; allocation by completion time, then a waiting list
 LEADERBOARD = "skip"  # Track B not run in cycle 1

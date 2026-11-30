@@ -138,7 +138,7 @@ export function LotRewardsPageView({ status }: { status: LotRewardsPublic | null
               <>
                 <RulesMarkdown md={rules.md} />
                 <p className="mk-body mt-6 text-[0.85rem] text-fg-3" data-testid="rules-version">
-                  Rules version {rules.rulesVersion} · config hash {rules.configHash} · cycle {rules.n}
+                  Rules {rules.rulesVersion} · config {rules.configHash}{rules.termsVersion ? ` · terms ${rules.termsVersion}` : ''} · cycle {rules.n}
                 </p>
               </>
             ) : (
