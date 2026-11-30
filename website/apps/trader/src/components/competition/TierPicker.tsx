@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useId, useState } from 'react';
 import { cn } from '@/lib/cn';
-import { COMPETITION_COPY } from '@/content/competition';
-import { COMPETITION_RULES_HREF, usdTier, type CompetitionTier } from '@/lib/competitionStatus';
+import { COMPETITION_COPY, COMPETITION_RULES_HREF, usdTier } from '@/content/competition';
+import type { CompetitionTier } from '@/lib/competitionStatus';
 import { PrizeCards } from './PrizeCards';
 
 /**

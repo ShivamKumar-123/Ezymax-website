@@ -40,7 +40,7 @@ export const REVALIDATE_SECONDS = 60;
 export const ELIGIBILITY_LINE = 'Self-directed retail accounts only. IB-referred and managed accounts are not eligible.';
 export const TERMS_LINE = 'Terms & Conditions apply. Only the first-time deposit counts for the competition.';
 export const COMPETITION_CLOSED_MESSAGE = 'Trading Competition is currently closed — the next window will be announced here.';
-export const COMPETITION_RULES_HREF = '/trading-competition/rules';
+export { COMPETITION_RULES_HREF, usdTier } from '@/content/competition';
 
 const STATES: CompetitionState[] = ['running', 'closing', 'closed_now', 'closed'];
 const GATES: CompetitionGate[] = ['open', 'cash', 'rolled', 'n/a'];
@@ -168,5 +168,4 @@ export function competitionDates(s: CompetitionPublic | null) {
   return formatCycleDates(s?.window);
 }
 
-/** The deposit tier as the pills write it, grouped; the amount itself always comes from the payload. */
-export const usdTier = (n: number) => `$${n.toLocaleString('en-US')}`;
+
