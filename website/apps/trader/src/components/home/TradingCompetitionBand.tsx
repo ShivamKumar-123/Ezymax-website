@@ -38,9 +38,9 @@ function Shell({ children, busy }: { children: ReactNode; busy?: boolean }) {
   );
 }
 
-function CtaRow() {
+function CtaRow({ className }: { className?: string } = {}) {
   return (
-    <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4" data-reveal>
+    <div className={`flex flex-wrap items-center gap-x-6 gap-y-4 ${className ?? ''}`} data-reveal>
       <Button href={REGISTER_HREF}>{COMPETITION_COPY.cta}</Button>
       <Link href={COMPETITION_RULES_HREF} className="prose-link inline-flex items-center gap-1.5 text-[15px] text-fg">
         {COMPETITION_COPY.rules}
@@ -60,17 +60,34 @@ export function TradingCompetitionBandView({ status }: { status: CompetitionPubl
   }
   const tiers = status?.tiers ?? [];
   // the window's dates belong to the published terms: they are on /trading-competition/rules, not on the homepage
-  return (
-    <Shell>
-      <div className="flex flex-col gap-5">
-        <LiveCampaignBadge className="self-start" />
-        <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
-      </div>
-      <div className="mt-6">
-        {tiers.length > 0 ? <TierPicker tiers={tiers} termsLine={status!.termsLine} eligibilityLine={status!.eligibilityLine} /> : <PrizeCardsSkeleton />}
-      </div>
+  const header = (
+    <div className="flex flex-col gap-5">
+      <LiveCampaignBadge className="self-start" />
+      <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
+    </div>
+  );
+  const footer = (
+    <div>
       <CtaRow />
       <RiskNote className="mt-5 !text-[0.72rem]" />
+    </div>
+  );
+  if (tiers.length === 0) {
+    return (
+      <Shell>
+        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-12 xl:gap-16">
+          <div className="flex flex-col gap-6">
+            {header}
+            {footer}
+          </div>
+          <PrizeCardsSkeleton />
+        </div>
+      </Shell>
+    );
+  }
+  return (
+    <Shell>
+      <TierPicker tiers={tiers} termsLine={status!.termsLine} eligibilityLine={status!.eligibilityLine} header={header} footer={footer} />
     </Shell>
   );
 }
@@ -79,18 +96,24 @@ export function TradingCompetitionBandView({ status }: { status: CompetitionPubl
 export function TradingCompetitionBandSkeleton() {
   return (
     <Shell busy>
-      <div className="flex flex-col gap-5">
-        <LiveCampaignBadge className="self-start" />
-        <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
+      <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-12 xl:gap-16">
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-5">
+            <LiveCampaignBadge className="self-start" />
+            <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
+          </div>
+          <div className="flex flex-wrap gap-2" aria-hidden data-testid="tier-pills-skeleton">
+            {[1, 2, 3].map((n) => (
+              <span key={n} className="h-11 w-36 animate-pulse rounded-full bg-white/[0.06]" />
+            ))}
+          </div>
+          <div>
+            <CtaRow />
+            <RiskNote className="mt-5 !text-[0.72rem]" />
+          </div>
+        </div>
+        <PrizeCardsSkeleton />
       </div>
-      <div className="mt-6 flex flex-wrap gap-2" aria-hidden data-testid="tier-pills-skeleton">
-        {[1, 2, 3].map((n) => (
-          <span key={n} className="h-11 w-36 animate-pulse rounded-full bg-white/[0.06]" />
-        ))}
-      </div>
-      <PrizeCardsSkeleton className="mt-6" />
-      <CtaRow />
-      <RiskNote className="mt-5 !text-[0.72rem]" />
     </Shell>
   );
 }

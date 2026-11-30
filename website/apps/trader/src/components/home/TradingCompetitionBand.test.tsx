@@ -107,8 +107,13 @@ describe('TradingCompetitionBand', () => {
     expect(img).toHaveAttribute('alt', withImages.tiers[0]!.prizes[0]!.name);
     expect(img).toHaveAttribute('loading', 'lazy');
     expect(img.className).toContain('object-cover');
-    expect(img.closest('div')?.className).toContain('aspect-[4/3]');
-    // the second card has no image: the icon tile is the fallback
+    // the image fills the whole card, which is reserved at 4:3, and the text sits over it
+    const card = screen.getByTestId('prize-card-1');
+    expect(card.className).toContain('aspect-[4/3]');
+    expect(card.contains(img)).toBe(true);
+    expect(within(card).getByText(withImages.tiers[0]!.prizes[0]!.name)).toBeInTheDocument();
+    expect(within(card).getByText(withImages.tiers[0]!.prizes[0]!.positionLabel)).toBeInTheDocument();
+    // the second card has no image: the icon tile is the fallback, on the same card
     expect(screen.queryByTestId('prize-image-2')).toBeNull();
     expect(container.querySelector('[data-testid="prize-card-2"] svg')).not.toBeNull();
   });
