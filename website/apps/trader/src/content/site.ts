@@ -11,7 +11,6 @@ export const NAV_PRIMARY: NavLink[] = [
 
 /** Under "More" on desktop; listed in full in the mobile menu. */
 export const NAV_MORE: NavLink[] = [
-  { label: 'Trading Competition', href: '/trading-competition/rules', note: 'Ranked by lots · prizes by position' },
   { label: 'Trade to Win', href: '/trade-to-win', note: 'Lot Rewards: reach a tier, get paid' },
   { label: 'Copy trading & PAMM', href: '/copy-trading', note: 'Follow masters or run a fund' },
   { label: 'Partners (IB)', href: '/partners', note: 'Earn on every lot your network trades' },
@@ -36,7 +35,6 @@ export const FOOTER_COLUMNS: { title: string; links: NavLink[] }[] = [
   {
     title: 'Accounts',
     links: [
-      { label: 'Trading Competition', href: '/trading-competition/rules', note: 'Ranked by lots · prizes by position' },
       { label: 'Trade to Win', href: '/trade-to-win', note: 'Lot Rewards: reach a tier, get paid' },
       { label: 'Account types', href: '/accounts' },
       { label: 'Demo account', href: '/accounts#demo' },

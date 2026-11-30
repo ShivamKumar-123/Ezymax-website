@@ -47,9 +47,26 @@ describe('TradingCompetitionBand', () => {
     const tc = screen.getByText('Terms & Conditions');
     expect(tc.closest('a')).toHaveAttribute('href', '/trading-competition/rules');
     expect(screen.getByTestId('competition-terms-line')).toHaveTextContent('* Terms & Conditions apply. Only the first-time deposit counts for the competition.');
-    expect(screen.getByTestId('competition-eligibility-line')).toHaveTextContent('Self-directed retail accounts only. IB-referred and managed accounts are not eligible.');
-    expect(screen.getByText('Full rules').closest('a')).toHaveAttribute('href', '/trading-competition/rules');
+    expect(screen.getByTestId('competition-terms-line')).toHaveTextContent('* Terms & Conditions apply. Only the first-time deposit counts for the competition.');
+    expect(screen.getByText('Terms & Conditions').closest('a')).toHaveAttribute('href', '/trading-competition/terms');
     expect(screen.getByText(/Risk warning:/)).toBeInTheDocument();
+  });
+
+  it('shows prizes and nothing of the rules: no eligibility line, no "Full rules", no date', () => {
+    const { container } = render(<TradingCompetitionBandView status={w1} />);
+    const text = container.textContent ?? '';
+    expect(screen.queryByTestId('competition-eligibility-line')).toBeNull();
+    expect(screen.queryByText('Full rules')).toBeNull();
+    for (const s of ['Self-directed retail accounts only', 'IB-referred', 'qualifying lots', 'Rank by', 'Choose your deposit tier']) expect(text, s).not.toContain(s);
+    // the only trace of the terms is the grey line, whose first words are the link
+    const line = screen.getByTestId('competition-terms-line');
+    expect(line.textContent).toBe('* Terms & Conditions apply. Only the first-time deposit counts for the competition.');
+    expect(within(line).getByRole('link')).toHaveAttribute('href', '/trading-competition/terms');
+    // and what the section does show
+    expect(screen.getByText('Live campaign')).toBeInTheDocument();
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    expect(screen.getByTestId('prize-cards')).toBeInTheDocument();
+    expect(screen.getByText('Join the competition')).toBeInTheDocument();
   });
 
   it('never prints the window dates, whatever the payload carries (they are published on the rules page)', () => {

@@ -5,7 +5,6 @@ import { SITE_URL } from '@/lib/brand';
 const PAGES: { path: string; priority: number; freq: MetadataRoute.Sitemap[number]['changeFrequency'] }[] = [
   { path: '/', priority: 1, freq: 'weekly' },
   { path: '/options', priority: 0.9, freq: 'weekly' },
-  { path: '/trading-competition/rules', priority: 0.8, freq: 'weekly' },
   { path: '/trade-to-win', priority: 0.8, freq: 'weekly' },
   { path: '/markets', priority: 0.9, freq: 'daily' },
   { path: '/accounts', priority: 0.8, freq: 'monthly' },

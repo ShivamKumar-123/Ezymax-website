@@ -172,7 +172,7 @@ export function isCompetitionOpen(s: CompetitionPublic | null): boolean {
   return !s || s.state === 'running' || s.state === 'closing';
 }
 
-/** What the nav and footer need: whether to list the page, and the note under the link (never a date). */
+/** Kept for the Back Office's "view terms" link and for tests; the public chrome does not list the page. */
 export function competitionNavProps(s: CompetitionPublic | null): { open: boolean; note: string } {
   return { open: isCompetitionOpen(s), note: 'Ranked by lots · prizes by position' };
 }

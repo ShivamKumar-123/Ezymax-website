@@ -33,13 +33,13 @@ export function programmeLinks(links: NavLink[], href: string, p?: LotRewardsNav
 }
 
 /** NAV_MORE with the Trade to Win (Lot Rewards) and Trading Competition entries following their switches. */
-export function moreLinks(links: NavLink[], lotRewards?: LotRewardsNav, competition?: LotRewardsNav): NavLink[] {
-  return programmeLinks(programmeLinks(links, '/trade-to-win', lotRewards), '/trading-competition/rules', competition);
+export function moreLinks(links: NavLink[], lotRewards?: LotRewardsNav): NavLink[] {
+  return programmeLinks(links, '/trade-to-win', lotRewards);
 }
 
-export default function Nav({ lotRewards, competition }: { lotRewards?: LotRewardsNav; competition?: LotRewardsNav } = {}) {
+export default function Nav({ lotRewards }: { lotRewards?: LotRewardsNav } = {}) {
   const pathname = usePathname();
-  const more_ = moreLinks(NAV_MORE, lotRewards, competition);
+  const more_ = moreLinks(NAV_MORE, lotRewards);
   const apk = useApkLink();
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);

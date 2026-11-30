@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useId, useState, type ReactNode } from 'react';
-import { Info } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { COMPETITION_COPY, COMPETITION_RULES_HREF, usdTier } from '@/content/competition';
 import type { CompetitionTier } from '@/lib/competitionStatus';
@@ -10,21 +9,19 @@ import { PrizeCards } from './PrizeCards';
 
 /**
  * The homepage section's two columns: on the left the heading, the three deposit pills (white pill = selected; a
- * tablist), the published terms line with "Terms & Conditions" linking to the rules page, the eligibility line and
- * the call to action; on the right the selected tier's prize cards. One column below the large breakpoint. Every
- * value is the payload's.
+ * tablist), the call to action and the one grey line that carries the terms link; on the right the selected tier's
+ * prize cards. One column below the large breakpoint. The programme's conditions are not on the homepage: they are
+ * behind that link and in the Client Area. Every value is the payload's.
  */
 export function TierPicker({
   tiers,
   termsLine,
-  eligibilityLine,
   initial,
   header,
   footer,
 }: {
   tiers: CompetitionTier[];
   termsLine: string;
-  eligibilityLine: string;
   initial?: number;
   /** the badge and the title (rendered on the server) */
   header?: ReactNode;
@@ -40,9 +37,7 @@ export function TierPicker({
     <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-12 xl:gap-16">
       <div className="flex flex-col gap-7">
         {header}
-        <div className="flex flex-col gap-3">
-          <span className="text-[11px] uppercase tracking-[0.16em] text-fg-3">{COMPETITION_COPY.tierLabel}</span>
-          <div role="tablist" aria-label="Deposit tier" className="flex flex-wrap gap-2">
+        <div role="tablist" aria-label="Deposit tier" className="flex flex-wrap gap-2">
             {tiers.map((t) => {
               const on = t.depositUsd === tier?.depositUsd;
               return (
@@ -59,32 +54,20 @@ export function TierPicker({
                     on ? 'bg-fg text-ink shadow-[0_8px_30px_-12px_rgba(255,255,255,0.6)]' : 'border border-line-2 bg-white/[0.03] text-fg-2 hover:border-fg-3 hover:text-fg',
                   )}
                 >
-                  {COMPETITION_COPY.pillPrefix} {usdTier(t.depositUsd)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* the published terms, in their own note so they read as terms and not as stray lines */}
-        <div className="flex gap-3 rounded-2xl border border-line bg-white/[0.02] p-4">
-          <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ember-soft text-ember-2" aria-hidden>
-            <Info size={14} strokeWidth={1.9} />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[13px] leading-relaxed text-fg-2" data-testid="competition-eligibility-line">
-              {eligibilityLine}
-            </p>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-fg-3" data-testid="competition-terms-line">
-              *{' '}
-              <Link href={COMPETITION_RULES_HREF} className="prose-link">
-                {COMPETITION_COPY.tcLink}
-              </Link>
-              {rest}
-            </p>
-          </div>
+                {COMPETITION_COPY.pillPrefix} {usdTier(t.depositUsd)}
+              </button>
+            );
+          })}
         </div>
         {footer}
+        {/* the only trace of the terms on this page: a grey line whose first words are the link */}
+        <p className="text-[12.5px] leading-relaxed text-fg-3" data-testid="competition-terms-line">
+          *{' '}
+          <Link href={COMPETITION_RULES_HREF} className="text-inherit underline-offset-4 hover:underline">
+            {COMPETITION_COPY.tcLink}
+          </Link>
+          {rest}
+        </p>
       </div>
 
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={tier ? `${id}-tab-${tier.depositUsd}` : undefined}>

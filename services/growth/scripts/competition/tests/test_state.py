@@ -24,7 +24,7 @@ from comp_rules_text import EARLY_CLOSE_CLAUSE, prize_table, rules_md, terms_has
 
 UTC = timezone.utc
 END = 30
-ALL_NOTICES = frozenset({"notice_day7", "notice_day15", "notice_day22"})
+ALL_NOTICES = frozenset({"terms_post", "notice_day7", "notice_day15", "notice_day22"})
 PRIZES = [
     {"depositTier": 100, "positionFrom": 1, "positionTo": 1, "name": "Royal Enfield Continental GT 650", "prizeCostUsd": 3800},
     {"depositTier": 100, "positionFrom": 2, "positionTo": 10, "name": "Luxury cruise trip", "prizeCostUsd": 900},
@@ -51,15 +51,16 @@ class Rebind(unittest.TestCase):
 
 class StateMatrix(unittest.TestCase):
     def test_running_counts_notices_and_on_the_day_after_the_end_awards_closes_and_rolls(self):
-        self.assertEqual(plan("running", 1, END), ["count"])
-        self.assertEqual(plan("running", 7, END), ["count", "notice_day7"])
-        d7 = frozenset({"notice_day7"})
+        self.assertEqual(plan("running", 1, END), ["count", "terms_post"], "day 1 publishes the window's terms in the Client Area")
+        self.assertEqual(plan("running", 1, END, done=ALL_NOTICES), ["count"], "and never again in the same window")
+        self.assertEqual(plan("running", 7, END, done=frozenset({"terms_post"})), ["count", "notice_day7"])
+        d7 = frozenset({"terms_post", "notice_day7"})
         self.assertEqual(plan("running", 15, END, done=d7), ["count", "notice_day15"])
         self.assertEqual(plan("running", 22, END, done=d7 | {"notice_day15"}), ["count", "notice_day22"])
         self.assertEqual(plan("running", END, END, done=ALL_NOTICES), ["count"])
         self.assertEqual(plan("running", END + 1, END, done=ALL_NOTICES), ["count", "award", "close", "roll"])
         # a missed notice day fires on the next run (the catch-up), once
-        self.assertEqual(plan("running", 9, END), ["count", "notice_day7"])
+        self.assertEqual(plan("running", 9, END, done=frozenset({"terms_post"})), ["count", "notice_day7"])
 
     def test_closing_finishes_the_window_then_the_switch_closes(self):
         self.assertEqual(plan("closing", 10, END, done=ALL_NOTICES), ["count"])
@@ -73,7 +74,7 @@ class StateMatrix(unittest.TestCase):
 
     def test_an_unreachable_api_keeps_counting_but_moves_no_money(self):
         self.assertEqual(plan(None, 9, END, done=ALL_NOTICES), ["count", "warn_api"])
-        self.assertEqual(plan(None, 7, END), ["count", "notice_day7", "warn_api"])
+        self.assertEqual(plan(None, 7, END, done=frozenset({"terms_post"})), ["count", "notice_day7", "warn_api"])
         self.assertEqual(plan(None, END + 1, END, done=ALL_NOTICES), ["count", "warn_api"])
 
     def test_a_closed_window_starts_a_fresh_one_only_when_the_owner_switched_back(self):
@@ -88,7 +89,7 @@ class StateMatrix(unittest.TestCase):
 
 class CatchUp(unittest.TestCase):
     def test_a_missed_notice_day_fires_on_the_next_run_once(self):
-        done = set()
+        done = {"terms_post"}
         fired = []
         for day in range(1, END + 2):
             acts = actions_for(day, END, frozenset(done))
@@ -98,13 +99,13 @@ class CatchUp(unittest.TestCase):
                     done.add(a)
         self.assertEqual([d for d, a in fired if any(x.startswith("notice_") for x in a)], [7, 15, 22])
         # a run missed on day 7: it is caught up on day 8
-        acts = actions_for(8, END, frozenset())
+        acts = actions_for(8, END, frozenset({"terms_post"}))
         self.assertIn("notice_day7", acts)
-        self.assertNotIn("notice_day7", actions_for(8, END, frozenset({"notice_day7"})))
+        self.assertNotIn("notice_day7", actions_for(8, END, frozenset({"terms_post", "notice_day7"})))
 
     def test_award_and_close_repeat_after_the_end_until_the_window_is_closed(self):
         for day in (END + 1, END + 3):
-            self.assertEqual(actions_for(day, END, frozenset({"notice_day7", "notice_day15", "notice_day22"})), ["award", "close"])
+            self.assertEqual(actions_for(day, END, ALL_NOTICES), ["award", "close"])
 
 
 class TheRoll(Rebind):
@@ -176,23 +177,36 @@ class Website(Rebind):
         self.assertEqual(must_not, ["30 December 2026", "2026-12-30"])
 
     def test_the_new_dates_are_checked_where_they_are_published(self):
-        # the homepage section shows no date any more: the new window's dates are checked on the rules page, and
-        # the old window's dates must be gone from every public page
-        self.assertEqual(config.PUBLIC_MUST_PATHS, ("/trading-competition/rules",))
+        # the homepage shows prizes only: the new window's dates are checked on the terms page, the old window's
+        # dates must be gone from every public page, and the homepage must keep the section and no date at all
+        self.assertEqual(config.PUBLIC_MUST_PATHS, ("/trading-competition/terms",))
+        self.assertEqual(config.DATE_FREE_PAGES, ("/",))
         self.assertIn("/", config.PUBLIC_PAGE_PATHS)
-        self.assertIn("/trading-competition/rules", config.PUBLIC_PAGE_PATHS)
+        self.assertIn("/trading-competition/terms", config.PUBLIC_PAGE_PATHS)
+        self.assertIn("trading-competition", config.SECTION_MARKER)
 
-    def test_a_homepage_without_the_date_does_not_fail_the_check(self):
+    def test_the_homepage_keeps_the_section_and_no_date_at_all(self):
         import comp_ops
 
-        pages = {"/trading-competition/rules": "Competition period. 31 December 2026 to 29 January 2027", "/": "Trading Competition — deposit $100"}
+        home = f'<section {config.SECTION_MARKER}>Trading Competition — Deposit $100</section>'
+        pages = {"/trading-competition/terms": "Competition period. 31 December 2026 to 29 January 2027", "/": home}
         real = comp_ops.fetch_public
         comp_ops.fetch_public = lambda url, timeout=30: pages[url.replace(comp_ops.PUBLIC_SITE.rstrip("/"), "").split("?")[0]]
         try:
             ok, detail = comp_ops.website_check(["29 January 2027"], ["30 December 2026"])
             self.assertTrue(ok, detail)
-            # the old window's dates anywhere still fail it
-            pages["/"] = "Trading Competition — ends 30 December 2026"
+            # the section gone from the homepage fails it
+            pages["/"] = "Trading Competition"
+            ok, detail = comp_ops.website_check(["29 January 2027"], ["30 December 2026"])
+            self.assertFalse(ok)
+            self.assertIn("the competition section is missing", detail)
+            # a window's date printed on the homepage fails it too
+            pages["/"] = home + " 29 January 2027"
+            ok, detail = comp_ops.website_check(["29 January 2027"], ["30 December 2026"])
+            self.assertFalse(ok)
+            self.assertIn("shows the window's date", detail)
+            # and the old window's dates anywhere
+            pages["/"] = home + " 30 December 2026"
             ok, detail = comp_ops.website_check(["29 January 2027"], ["30 December 2026"])
             self.assertFalse(ok)
             self.assertIn("/: still shows '30 December 2026'", detail)

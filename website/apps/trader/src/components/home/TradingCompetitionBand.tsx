@@ -1,6 +1,4 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { ArrowUpRight } from 'lucide-react';
 import { SectionHead } from '@/components/ui/Section';
 import { Button } from '@/components/ui/Button';
 import { RiskNote } from '@/components/ui/RiskNote';
@@ -8,7 +6,7 @@ import { TierPicker } from '@/components/competition/TierPicker';
 import { PrizeCardsSkeleton } from '@/components/competition/PrizeCards';
 import { REGISTER_HREF } from '@/lib/crm';
 import { COMPETITION_COPY } from '@/content/competition';
-import { COMPETITION_CLOSED_MESSAGE, COMPETITION_RULES_HREF, getCompetitionStatus, isCompetitionOpen, type CompetitionPublic } from '@/lib/competitionStatus';
+import { COMPETITION_CLOSED_MESSAGE, getCompetitionStatus, isCompetitionOpen, type CompetitionPublic } from '@/lib/competitionStatus';
 
 /* ── Trading Competition: the homepage offer, directly above the Lot Rewards band ─────────────────────────── */
 export async function TradingCompetitionBand() {
@@ -38,15 +36,12 @@ function Shell({ children, busy }: { children: ReactNode; busy?: boolean }) {
   );
 }
 
-/** The badge, the title and the one line that says what the programme is. */
+/** The badge and the title: the section says what it is and shows the prizes; nothing else. */
 function Heading() {
   return (
     <div className="flex flex-col gap-5">
       <LiveCampaignBadge className="self-start" />
       <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
-      <p className="t-lead max-w-md text-balance" data-reveal>
-        {COMPETITION_COPY.tagline}
-      </p>
     </div>
   );
 }
@@ -55,10 +50,6 @@ function CtaRow({ className }: { className?: string } = {}) {
   return (
     <div className={`flex flex-wrap items-center gap-x-6 gap-y-4 ${className ?? ''}`} data-reveal>
       <Button href={REGISTER_HREF}>{COMPETITION_COPY.cta}</Button>
-      <Link href={COMPETITION_RULES_HREF} className="prose-link inline-flex items-center gap-1.5 text-[15px] text-fg">
-        {COMPETITION_COPY.rules}
-        <ArrowUpRight size={15} strokeWidth={2} aria-hidden />
-      </Link>
     </div>
   );
 }
@@ -72,7 +63,7 @@ export function TradingCompetitionBandView({ status }: { status: CompetitionPubl
     );
   }
   const tiers = status?.tiers ?? [];
-  // the window's dates belong to the published terms: they are on /trading-competition/rules, not on the homepage
+  // the window's dates and conditions belong to the published terms: they are at /trading-competition/terms
   const header = <Heading />;
   const footer = (
     <div>
@@ -96,7 +87,7 @@ export function TradingCompetitionBandView({ status }: { status: CompetitionPubl
   }
   return (
     <Shell>
-      <TierPicker tiers={tiers} termsLine={status!.termsLine} eligibilityLine={status!.eligibilityLine} header={header} footer={footer} />
+      <TierPicker tiers={tiers} termsLine={status!.termsLine} header={header} footer={footer} />
     </Shell>
   );
 }
@@ -108,13 +99,10 @@ export function TradingCompetitionBandSkeleton() {
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-12 xl:gap-16">
         <div className="flex flex-col gap-7">
           <Heading />
-          <div className="flex flex-col gap-3">
-            <span className="text-[11px] uppercase tracking-[0.16em] text-fg-3">{COMPETITION_COPY.tierLabel}</span>
-            <div className="flex flex-wrap gap-2" aria-hidden data-testid="tier-pills-skeleton">
-              {[1, 2, 3].map((n) => (
-                <span key={n} className="h-11 w-36 animate-pulse rounded-full bg-white/[0.06]" />
-              ))}
-            </div>
+          <div className="flex flex-wrap gap-2" aria-hidden data-testid="tier-pills-skeleton">
+            {[1, 2, 3].map((n) => (
+              <span key={n} className="h-11 w-36 animate-pulse rounded-full bg-white/[0.06]" />
+            ))}
           </div>
           <div>
             <CtaRow />

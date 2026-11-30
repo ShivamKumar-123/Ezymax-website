@@ -52,6 +52,8 @@ def actions_for(day: int, end_day: int, done: frozenset[str] = frozenset()) -> l
     """What a day index fires besides the always-on count. Missed one-offs inside the window are caught up; after
     the end, award + close fire every day until the window is closed (both idempotent)."""
     acts = []
+    if "terms_post" not in done:
+        acts.append("terms_post")
     for n in config.NOTICE_DAYS:
         if n <= day <= end_day and f"notice_day{n}" not in done:
             acts.append(f"notice_day{n}")
@@ -71,7 +73,7 @@ def plan(state: str | None, day: int, end_day: int, window_closed: bool = False,
     acts = ["count"]
     fired = actions_for(day, end_day, done)
     if state in ("running", "closing", None) and day <= end_day:
-        acts += [a for a in fired if a.startswith("notice_")]
+        acts += [a for a in fired if a.startswith("notice_") or a == "terms_post"]
     if day > end_day:
         if state is None:
             acts.append("warn_api")
@@ -106,6 +108,45 @@ def gate_projection(tiers: list[dict], api: dict | None, window=None) -> list[di
             "gate": gate, "gateFinal": False, "why": why, "cashPoolUsd": float(cash), "minEntrants": rules.min_qualified,
         })
     return out
+
+
+def terms_post_payload(window: Window, api: dict | None) -> dict:
+    """The Client Area post that carries a window's terms: the published text itself, for verified clients, in-app
+    only (no e-mail, no push). Its content is replaced on every window."""
+    prizes = (api or {}).get("prizes") or []
+    return {
+        "kind": "post",
+        "title": f"Trading Competition — terms (window {window.n})",
+        "body": f"The published terms of the Trading Competition running {long_date(window.start_day())} to {long_date(window.end_day())}, server time.",
+        "content": rules_md(window, prizes),
+        "ctaLabel": "The terms",
+        "ctaUrl": config.PUBLIC_RULES_URL,
+        "placement": "updates",
+        "countries": [],
+        "kyc": ["verified"],
+        "accountTypes": [],
+        "newUsersDays": None,
+        "priority": 5,
+        "dismissible": True,
+        "active": True,
+        "endsAt": None,
+    }
+
+
+def publish_terms(ops: Ops, ext: External, api: dict | None) -> str:
+    """Once per window: the terms post in the Client Area. Created the first time, its content replaced after that;
+    the post id travels with the window, so a re-run never creates a second post."""
+    w = ops.window
+    payload = terms_post_payload(w, api)
+    if w.postId:
+        st, _ = ext.banner_patch(w.postId, payload)
+        return f"Client Area terms post {w.postId} updated ({st})"
+    st, res = ext.post_banner(payload)
+    new_id = (res or {}).get("id") or ((res or {}).get("banner") or {}).get("id")
+    if 200 <= st < 300 and new_id:
+        ops.write_window(Window(**{**w.to_json(), "postId": int(new_id)}))
+        return f"Client Area terms post created ({new_id})"
+    return f"WARN Client Area terms post not created ({st})"
 
 
 def rules_payload(window: Window, api: dict | None) -> dict:
@@ -288,6 +329,11 @@ def run_day(ops: Ops, ext: External, d, now: datetime, api: dict | None, mode: M
 
     if api and not mode.name == "dry":
         ext.put_entrants({"n": w.n, "entrants": entrant_rows(ranked)})
+    if "terms_post" in acts:
+        line = publish_terms(ops, ext, api)
+        done_lines.append(line)
+        if mode.local and not line.startswith("WARN"):
+            ops.mark("terms_post")
     for n in config.NOTICE_DAYS:
         if f"notice_day{n}" in acts:
             left = max(0, end_day - day)

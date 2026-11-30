@@ -80,9 +80,12 @@ WINDOW_N = int(_WINDOW.get("n", 1))
 WINDOW_START = _WINDOW.get("start", "2026-12-01T00:00:00+03:00")  # window 1 (operator decision at launch)
 WINDOW_END = _WINDOW.get("end", "2026-12-30T23:59:59+03:00")  # 30 days
 ALLOW_EARLY_CLOSE = bool(_WINDOW.get("allowEarlyClose", True))  # the clause is part of the rules from window 1
-PUBLIC_RULES_URL = "https://ezymex.com/trading-competition/rules"
-PUBLIC_PAGE_PATHS = ("/trading-competition/rules", "/")  # every page that must stop showing a closed window
-PUBLIC_MUST_PATHS = ("/trading-competition/rules",)  # where the live window's dates are published (the homepage section carries none)
+PUBLIC_RULES_URL = "https://ezymex.com/trading-competition/terms"  # reached from the homepage line and the Client Area only
+PUBLIC_PAGE_PATHS = ("/trading-competition/terms", "/")  # every page that must stop showing a closed window
+PUBLIC_MUST_PATHS = ("/trading-competition/terms",)  # where the live window's dates are published
+HOMEPAGE_PATH = "/"
+SECTION_MARKER = 'id="trading-competition"'  # the homepage shows the section ...
+DATE_FREE_PAGES = ("/",)  # ... and no date of any window
 # the published text's own label (comp_rules_text.terms_version): sha256[:12] of the wording -> label
 TERMS_VERSIONS = {"5f6cd1d8063b": "comp-terms-v1"}  # sha256[:12] of the launch wording
 NOTICE_DAYS = (7, 15, 22)  # per-entrant in-app notices (rank, lots, days left); never e-mail

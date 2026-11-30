@@ -14,8 +14,8 @@ function follow(links: NavLink[], href: string, p?: Programme): NavLink[] {
   return p ? links.filter((l) => l.href !== href || p.open).map((l) => (l.href === href ? { ...l, note: p.note } : l)) : links;
 }
 
-export default function Footer({ lotRewards, competition }: { lotRewards?: Programme; competition?: Programme } = {}) {
-  const columns = FOOTER_COLUMNS.map((c) => ({ ...c, links: follow(follow(c.links, '/trade-to-win', lotRewards), '/trading-competition/rules', competition) }));
+export default function Footer({ lotRewards }: { lotRewards?: Programme } = {}) {
+  const columns = FOOTER_COLUMNS.map((c) => ({ ...c, links: follow(c.links, '/trade-to-win', lotRewards) }));
   return (
     <footer className="relative overflow-hidden bg-black">
       {/* Closing band: a single red beam on black (the image is pure black, so it sits on the footer seamlessly) */}

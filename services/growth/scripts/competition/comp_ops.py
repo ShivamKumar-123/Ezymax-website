@@ -75,6 +75,7 @@ class Window:
     rulesVersion: str = "competition-rules-v1"
     allowEarlyClose: bool = True
     dir: str = "windows/1"
+    postId: int | None = None  # the Client Area post that carries this window's terms
     closedNowAt: str | None = None
     closedAt: str | None = None
     # the published numbers of THIS window (the owner's next-window settings are written in when it rolls)
@@ -136,6 +137,7 @@ def next_window(prev: Window, start_day: date | None = None, settings: dict | No
     n = prev.n + 1
     return Window(
         n=n, start=server_iso(s), end=server_iso(e, "23:59:59"), rulesVersion=config.RULES_VERSION, allowEarlyClose=True, dir=f"windows/{n}",
+        postId=prev.postId,  # the same Client Area post carries every window's terms; its content is replaced
         depositTiers=sett.get("depositTiers") or prev.depositTiers,
         windowDays=days,
         minQualifiedEntrants=sett.get("minQualifiedEntrants") or prev.minQualifiedEntrants,
@@ -323,6 +325,11 @@ def post_winners(body: dict) -> tuple[int, dict]:
     return _call(f"{_growth_base()}/v1/growth/admin/competition/winners", _growth_headers(), body)
 
 
+def growth_banner(payload: dict) -> tuple[int, dict]:
+    """Create a Client Area post or banner."""
+    return _call(f"{_growth_base()}/v1/growth/admin/banners", _growth_headers(), payload)
+
+
 def growth_banner_patch(banner_id: int, payload: dict) -> tuple[int, dict]:
     return _call(f"{_growth_base()}/v1/growth/admin/banners/{int(banner_id)}", _growth_headers(), payload, method="PATCH")
 
@@ -335,8 +342,12 @@ def fetch_public(url: str, timeout: int = 30) -> str:
 
 
 def website_check(must: list[str], must_not: list[str], pages: tuple[str, ...] = config.PUBLIC_PAGE_PATHS, must_pages: tuple[str, ...] = config.PUBLIC_MUST_PATHS) -> tuple[bool, str]:
-    """The public site follows the live window: the new window's dates are checked where they are published (the
-    rules page - the homepage section carries no date), and the old window's dates must be gone from every page."""
+    """The public site follows the live window:
+
+      * the new window's dates are checked where they are published (the terms page);
+      * the old window's dates must be gone from every public page;
+      * the homepage carries the section and no date of any window - it shows prizes, nothing else.
+    """
     problems = []
     for path in pages:
         try:
@@ -348,10 +359,20 @@ def website_check(must: list[str], must_not: list[str], pages: tuple[str, ...] =
             for m in must:
                 if m not in html:
                     problems.append(f"{path}: missing '{m}'")
+        if path in config.DATE_FREE_PAGES:
+            if config.SECTION_MARKER not in html:
+                problems.append(f"{path}: the competition section is missing")
+            for m in must:  # the homepage never prints a window's dates
+                if m in html:
+                    problems.append(f"{path}: shows the window's date '{m}'")
         for m in must_not:
             if m in html:
                 problems.append(f"{path}: still shows '{m}'")
-    return (not problems), ("; ".join(problems) if problems else f"ok: {', '.join(must)} shown on {', '.join(must_pages)}; {', '.join(must_not) or 'nothing'} absent from {', '.join(pages)}")
+    return (not problems), (
+        "; ".join(problems)
+        if problems
+        else f"ok: {', '.join(must)} shown on {', '.join(must_pages)}; the section on {', '.join(config.DATE_FREE_PAGES)} with no date; {', '.join(must_not) or 'nothing'} absent from {', '.join(pages)}"
+    )
 
 
 class External:
@@ -383,6 +404,14 @@ class External:
     def post_winners(self, body: dict) -> tuple[int, dict]:
         return post_winners(body) if self.live else self._would("POST competition/winners", body)
 
+    def post_banner(self, body: dict) -> tuple[int, dict]:
+        shown = {**body, "content": (body.get("content") or "")[:120] + f"… ({len(body.get('content') or '')} chars)"} if body.get("content") else body
+        return growth_banner(body) if self.live else self._would("POST banners (Client Area terms post)", shown)
+
+    def banner_patch(self, banner_id: int, body: dict) -> tuple[int, dict]:
+        shown = {**body, "content": (body.get("content") or "")[:120] + f"… ({len(body.get('content') or '')} chars)"} if body.get("content") else body
+        return growth_banner_patch(banner_id, body) if self.live else self._would(f"PATCH banners/{banner_id} (Client Area terms post)", shown)
+
     def put_entrants(self, body: dict) -> tuple[int, dict]:
         shown = {**body, "entrants": f"[{len(body.get('entrants') or [])} rows]"}
         return put_entrants(body) if self.live else self._would("PUT competition/entrants", shown)
@@ -392,6 +421,6 @@ class External:
 
     def check_site(self, must: list[str], must_not: list[str]) -> tuple[bool, str]:
         if not self.live:
-            self._would("CHECK ezymex.com", {"must": must, "mustOn": list(config.PUBLIC_MUST_PATHS), "mustNot": must_not, "mustNotOn": list(config.PUBLIC_PAGE_PATHS)})
+            self._would("CHECK ezymex.com", {"must": must, "mustOn": list(config.PUBLIC_MUST_PATHS), "sectionNoDateOn": list(config.DATE_FREE_PAGES), "mustNot": must_not, "mustNotOn": list(config.PUBLIC_PAGE_PATHS)})
             return True, "simulated"
         return website_check(must, must_not)

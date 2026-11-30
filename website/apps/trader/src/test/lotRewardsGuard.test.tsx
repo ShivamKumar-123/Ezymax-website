@@ -8,13 +8,13 @@ import { render } from '@testing-library/react';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import TradeToWinPage, { generateMetadata as tradeToWinMetadata } from '@/app/trade-to-win/page';
-import CompetitionRulesPage, { generateMetadata as competitionMetadata } from '@/app/trading-competition/rules/page';
+import CompetitionTermsPage from '@/app/trading-competition/terms/page';
 import { LotRewardsBand } from '@/components/home/LotRewardsBand';
 import { TradingCompetitionBand } from '@/components/home/TradingCompetitionBand';
 import Nav from '@/components/chrome/Nav';
 import Footer from '@/components/chrome/Footer';
 import { getLotRewardsStatus, navProps } from '@/lib/lotRewardsStatus';
-import { competitionNavProps, getCompetitionStatus } from '@/lib/competitionStatus';
+import { getCompetitionStatus } from '@/lib/competitionStatus';
 import cycle1 from '@/test/fixtures/lot-rewards-cycle1.json';
 import cycle2 from '@/test/fixtures/lot-rewards-cycle2.json';
 import window1 from '@/test/fixtures/competition-window1.json';
@@ -35,18 +35,18 @@ const leaks = (html: string, s: string) => new RegExp(`(^|[^0-9])${s.replace(/[.
 async function surfaces(lot: unknown, comp: unknown): Promise<string> {
   vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: unknown) => ({ ok: true, json: async () => (String(url).includes('competition') ? comp : lot) })));
   const page = render(await TradeToWinPage()).container.textContent ?? '';
-  const rules = render(await CompetitionRulesPage()).container.textContent ?? '';
+  const rules = render(await CompetitionTermsPage()).container.textContent ?? '';
   const band = render(await LotRewardsBand()).container.textContent ?? '';
   const comp_ = render(await TradingCompetitionBand()).container.textContent ?? '';
   const nav = navProps(await getLotRewardsStatus());
-  const cnav = competitionNavProps(await getCompetitionStatus());
+  await getCompetitionStatus();
   const chrome = render(
     <>
-      <Nav lotRewards={nav} competition={cnav} />
-      <Footer lotRewards={nav} competition={cnav} />
+      <Nav lotRewards={nav} />
+      <Footer lotRewards={nav} />
     </>,
   ).container.textContent ?? '';
-  const meta = JSON.stringify(await tradeToWinMetadata()) + JSON.stringify(await competitionMetadata());
+  const meta = JSON.stringify(await tradeToWinMetadata());
   return [page, rules, band, comp_, chrome, meta].join('\n');
 }
 
@@ -66,23 +66,35 @@ describe('Lot Rewards + Trading Competition date guard', () => {
     // "20 December 2026" above is the payout day of cycle 1 (the day after the window) - a derived date, not a literal
   });
 
-  it('keeps the competition window off the homepage section and on the rules page', async () => {
+  it('keeps the competition window off the homepage section and on the terms page', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation((u: string) => Promise.resolve({ ok: true, json: async () => (String(u).includes('competition') ? window1 : cycle1) })));
     const band = render(await TradingCompetitionBand()).container.textContent ?? '';
-    const rules = render(await CompetitionRulesPage()).container.textContent ?? '';
+    const rules = render(await CompetitionTermsPage()).container.textContent ?? '';
     for (const s of ['1 December', '30 December', '30 days', '2026']) expect(band, s).not.toContain(s);
     for (const s of ['1 December 2026', '30 December 2026']) expect(rules, s).toContain(s);
+    // the homepage carries no rules content either: only the grey line leads to them
+    for (const s of ['Self-directed retail accounts only', 'Cover gate', 'Minimum entrants', 'Full rules']) expect(band, s).not.toContain(s);
+    expect(band).toContain('Terms & Conditions');
   });
 
-  it('lists both programmes in the nav and footer only while they are open', () => {
+  it('lists Trade to Win while it is open, and never lists the competition at all', () => {
     const open = { open: true, note: 'x' };
     const closed = { open: false, note: 'x' };
-    const both = render(<Nav lotRewards={open} competition={open} />).container.textContent ?? '';
-    expect(both).toContain('Trade to Win');
-    expect(both).toContain('Trading Competition');
-    const none = render(<Footer lotRewards={closed} competition={closed} />).container.textContent ?? '';
+    const nav = render(<Nav lotRewards={open} />).container.textContent ?? '';
+    expect(nav).toContain('Trade to Win');
+    expect(nav, 'the competition is not a navigable page').not.toContain('Trading Competition');
+    const footer = render(<Footer lotRewards={open} />).container.textContent ?? '';
+    expect(footer).toContain('Trade to Win');
+    expect(footer).not.toContain('Trading Competition');
+    const none = render(<Footer lotRewards={closed} />).container.textContent ?? '';
     expect(none).not.toContain('Trade to Win');
-    expect(none).not.toContain('Trading Competition');
+  });
+
+  it('keeps the terms out of the sitemap and out of the index', async () => {
+    const { default: sitemap } = await import('@/app/sitemap');
+    const { default: robots } = await import('@/app/robots');
+    expect(JSON.stringify(sitemap())).not.toContain('trading-competition');
+    expect(JSON.stringify(robots())).toContain('/trading-competition/');
   });
 
   it('the source under src/ carries no cycle or window date literal', () => {
