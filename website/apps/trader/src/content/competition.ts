@@ -12,6 +12,10 @@ export const COMPETITION_COPY = {
   badge: 'Live campaign',
   eyebrow: 'Trading Competition',
   title: 'Trading Competition',
+  /** one line under the title: what the programme is, in the words the rules use */
+  tagline: 'Rank by qualifying lots. Prizes go by position.',
+  /** the label over the deposit pills */
+  tierLabel: 'Choose your deposit tier',
   pillPrefix: 'Deposit',
   prizesLabel: 'Prizes by position',
   cta: 'Join the competition',

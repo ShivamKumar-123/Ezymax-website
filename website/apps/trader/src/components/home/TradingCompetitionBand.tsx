@@ -38,6 +38,19 @@ function Shell({ children, busy }: { children: ReactNode; busy?: boolean }) {
   );
 }
 
+/** The badge, the title and the one line that says what the programme is. */
+function Heading() {
+  return (
+    <div className="flex flex-col gap-5">
+      <LiveCampaignBadge className="self-start" />
+      <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
+      <p className="t-lead max-w-md text-balance" data-reveal>
+        {COMPETITION_COPY.tagline}
+      </p>
+    </div>
+  );
+}
+
 function CtaRow({ className }: { className?: string } = {}) {
   return (
     <div className={`flex flex-wrap items-center gap-x-6 gap-y-4 ${className ?? ''}`} data-reveal>
@@ -60,23 +73,19 @@ export function TradingCompetitionBandView({ status }: { status: CompetitionPubl
   }
   const tiers = status?.tiers ?? [];
   // the window's dates belong to the published terms: they are on /trading-competition/rules, not on the homepage
-  const header = (
-    <div className="flex flex-col gap-5">
-      <LiveCampaignBadge className="self-start" />
-      <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
-    </div>
-  );
+  const header = <Heading />;
   const footer = (
     <div>
       <CtaRow />
-      <RiskNote className="mt-5 !text-[0.72rem]" />
+      <div className="hairline mt-7" aria-hidden />
+      <RiskNote className="mt-4 !text-[0.72rem] !text-fg-3" />
     </div>
   );
   if (tiers.length === 0) {
     return (
       <Shell>
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-12 xl:gap-16">
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-7">
             {header}
             {footer}
           </div>
@@ -97,19 +106,20 @@ export function TradingCompetitionBandSkeleton() {
   return (
     <Shell busy>
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-12 xl:gap-16">
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-5">
-            <LiveCampaignBadge className="self-start" />
-            <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} />
-          </div>
-          <div className="flex flex-wrap gap-2" aria-hidden data-testid="tier-pills-skeleton">
-            {[1, 2, 3].map((n) => (
-              <span key={n} className="h-11 w-36 animate-pulse rounded-full bg-white/[0.06]" />
-            ))}
+        <div className="flex flex-col gap-7">
+          <Heading />
+          <div className="flex flex-col gap-3">
+            <span className="text-[11px] uppercase tracking-[0.16em] text-fg-3">{COMPETITION_COPY.tierLabel}</span>
+            <div className="flex flex-wrap gap-2" aria-hidden data-testid="tier-pills-skeleton">
+              {[1, 2, 3].map((n) => (
+                <span key={n} className="h-11 w-36 animate-pulse rounded-full bg-white/[0.06]" />
+              ))}
+            </div>
           </div>
           <div>
             <CtaRow />
-            <RiskNote className="mt-5 !text-[0.72rem]" />
+            <div className="hairline mt-7" aria-hidden />
+            <RiskNote className="mt-4 !text-[0.72rem] !text-fg-3" />
           </div>
         </div>
         <PrizeCardsSkeleton />
