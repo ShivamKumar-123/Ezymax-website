@@ -3,7 +3,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { SectionHead } from '@/components/ui/Section';
 import { Button } from '@/components/ui/Button';
 import { RiskNote } from '@/components/ui/RiskNote';
-import { TierCards, TierCardsSkeleton, TierPills } from '@/components/lot-rewards/TierCards';
+import { LiveBadge, TierCards, TierCardsSkeleton, TierPills } from '@/components/lot-rewards/TierCards';
 import { REGISTER_HREF } from '@/lib/crm';
 import { COPY, LOT_REWARDS } from '@/content/lotRewards';
 import { CLOSED_MESSAGE, getLotRewardsStatus, isLotRewardsOpen, ladderOf, type LotRewardsPublic } from '@/lib/lotRewardsStatus';
@@ -29,8 +29,12 @@ export function LotRewardsBandView({ status }: { status: LotRewardsPublic | null
   return (
     <section id="lot-rewards" className="section relative overflow-hidden" aria-labelledby="lot-rewards-title">
       <div aria-hidden className="glow-ember right-[-20%] top-[-10%] h-[80%] w-[55%] opacity-30" />
+      <div aria-hidden className="glow-ember left-[-25%] bottom-[-30%] h-[60%] w-[45%] opacity-15" />
       <div className="container-site relative">
-        <SectionHead id="lot-rewards-title" kicker={eyebrow(status?.cycle?.n)} lines={[COPY.headline[0], <span key="b" className="text-fg-3">{COPY.headline[1]}</span>]} lead={COPY.subline} />
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <SectionHead id="lot-rewards-title" kicker={eyebrow(status?.cycle?.n)} lines={[COPY.headline[0], <span key="b" className="text-fg-3">{COPY.headline[1]}</span>]} lead={COPY.subline} />
+          <LiveBadge n={status?.cycle?.n} className="self-start lg:mb-2 lg:self-auto" />
+        </div>
 
         {tiers ? <TierCards tiers={tiers} className="mt-12 lg:mt-16" /> : <TierCardsSkeleton className="mt-12 lg:mt-16" />}
 

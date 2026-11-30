@@ -9,36 +9,58 @@ import type { LadderTier } from '@/lib/lotRewardsStatus';
  * The prize board: one card per ladder step, every number from the published rules text (`parseLadder`), never
  * typed here. The same cards open the homepage band and the public page's hero. Cards are not links; the CTA is.
  * The skeleton has the same footprint so the section never shifts while the status is fetched.
+ *
+ * Each card is a layered surface: a 1px gradient edge, a deep ink gradient, the tier numeral as a watermark, a
+ * four-step rail that fills with the tier (the ladder in one glance), the lots, the reward as the largest element.
+ * The top tier carries an ember edge, a halo and the gradient numeral.
  */
-const CARD_MIN_H = 'min-h-[15.5rem] sm:min-h-[17rem]';
-const CARD = cn(
-  'relative flex flex-col rounded-2xl border border-line bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.012))] p-4 sm:p-6',
-  'transition-[transform,border-color] duration-500 ease-out hover:-translate-y-1 hover:border-line-2',
-  CARD_MIN_H,
-);
+const CARD_MIN_H = 'min-h-[16rem] sm:min-h-[18rem]';
+const EDGE = 'relative h-full rounded-3xl p-px transition-transform duration-500 ease-out';
+const EDGE_PLAIN = 'bg-[linear-gradient(160deg,rgba(255,255,255,0.16),rgba(255,255,255,0.05)_38%,rgba(255,255,255,0.03))] hover:-translate-y-1.5';
+const EDGE_TOP = 'bg-[conic-gradient(from_140deg_at_50%_50%,#ff5a1f,#ff8a3d_30%,rgba(255,255,255,0.16)_55%,#ff5a1f_100%)] shadow-[0_30px_90px_-40px_rgba(255,90,31,0.75)] hover:-translate-y-1.5';
+const SURFACE = cn('relative flex h-full flex-col overflow-hidden rounded-[23px] bg-[linear-gradient(180deg,#15151a_0%,#0b0b0e_100%)] p-5 sm:p-6', CARD_MIN_H);
 
 function symbolsLine(t: LadderTier): string {
   return `min ${t.trades} trades · ${t.symbolsMin} symbol${t.symbolsMin === 1 ? '' : 's'}`;
 }
 
-export function TierCard({ t, top }: { t: LadderTier; top: boolean }) {
-  const inner = (
-    <div className={cn(CARD, top && 'border-transparent bg-ink-2 hover:border-transparent')} data-testid={`tier-card-${t.tier}`}>
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className="inline-flex h-7 items-center whitespace-nowrap rounded-full border border-line-2 px-2 text-[10px] font-medium uppercase tracking-[0.12em] text-fg-2 sm:px-2.5 sm:text-[11px] sm:tracking-[0.14em]">Tier {t.tier}</span>
-        {top && <span className="inline-flex h-7 items-center whitespace-nowrap rounded-full bg-ember-soft px-2 text-[10px] font-medium uppercase tracking-[0.12em] text-ember-2 sm:px-2.5 sm:text-[10.5px] sm:tracking-[0.14em]">{COPY.topTier}</span>}
-      </div>
-      <p className="mt-6 text-[12px] uppercase tracking-[0.12em] text-fg-3">{COPY.lotsLabel}</p>
-      <p className="t-pixel mt-1.5 text-[1.9rem] text-fg sm:text-[2.2rem]">{t.lots}</p>
-      <p className="mt-5 text-[12px] uppercase tracking-[0.12em] text-fg-3">{COPY.rewardLabel}</p>
-      <PixelStat value={t.reward} prefix="$" className={cn('t-pixel mt-1.5 block text-[2.4rem] sm:text-[3rem] lg:text-[3.2rem]', top ? 'text-ember-grad' : 'text-fg')} />
-      <p className="mt-auto pt-5 text-[12px] text-fg-3 sm:text-[12.5px]">{symbolsLine(t)}</p>
-    </div>
-  );
-  if (!top) return inner;
+export function TierCard({ t, top, steps }: { t: LadderTier; top: boolean; steps: number }) {
   return (
-    <div className="rounded-2xl bg-gradient-to-br from-ember via-ember-2 to-white/10 p-px shadow-[0_0_90px_-30px_rgba(255,90,31,0.7)]">
-      {inner}
+    <div className={cn('group', EDGE, top ? EDGE_TOP : EDGE_PLAIN)}>
+      <div className={SURFACE} data-testid={`tier-card-${t.tier}`}>
+        {/* watermark numeral + sheen */}
+        <span aria-hidden className={cn('t-pixel pointer-events-none absolute -right-1 -top-4 select-none text-[6.5rem] leading-none transition-colors duration-500', top ? 'text-ember/[0.12] group-hover:text-ember/[0.2]' : 'text-white/[0.035] group-hover:text-white/[0.07]')}>
+          {t.tier}
+        </span>
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.25),transparent)]" />
+        {top && <span aria-hidden className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-ember/20 blur-3xl" />}
+
+        <div className="relative flex flex-wrap items-center justify-between gap-1.5">
+          <span className="inline-flex h-7 items-center gap-2 whitespace-nowrap rounded-full border border-line-2 bg-white/[0.03] px-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-fg-2 sm:text-[11px]">
+            <span className={cn('h-1.5 w-1.5 rounded-full', top ? 'bg-ember shadow-[0_0_8px_#ff5a1f]' : 'bg-fg-3')} aria-hidden />
+            Tier {t.tier}
+          </span>
+          {top && <span className="inline-flex h-7 items-center whitespace-nowrap rounded-full bg-ember px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink shadow-[0_0_24px_rgba(255,90,31,0.45)] sm:text-[10.5px]">{COPY.topTier}</span>}
+        </div>
+
+        {/* the ladder rail: one segment per tier, filled up to this one */}
+        <div className="relative mt-5 flex gap-1" aria-hidden>
+          {Array.from({ length: steps }, (_, i) => i + 1).map((n) => (
+            <span key={n} className={cn('h-1 flex-1 rounded-full transition-colors duration-500', n <= t.tier ? (top ? 'bg-ember-2 shadow-[0_0_10px_rgba(255,138,61,0.6)]' : 'bg-ember/70') : 'bg-white/[0.07]')} />
+          ))}
+        </div>
+
+        <p className="relative mt-6 text-[11px] uppercase tracking-[0.14em] text-fg-3">{COPY.lotsLabel}</p>
+        <p className="t-pixel relative mt-1.5 text-[1.9rem] text-fg sm:text-[2.2rem]">{t.lots}</p>
+
+        <p className="relative mt-5 text-[11px] uppercase tracking-[0.14em] text-fg-3">{COPY.rewardLabel}</p>
+        <PixelStat value={t.reward} prefix="$" className={cn('t-pixel relative mt-1.5 block text-[2.5rem] sm:text-[3.1rem] lg:text-[3.3rem]', top ? 'text-ember-grad drop-shadow-[0_0_18px_rgba(255,90,31,0.35)]' : 'text-fg')} />
+
+        <p className="relative mt-auto flex items-center gap-2 pt-5 text-[12px] text-fg-3 sm:text-[12.5px]">
+          <span className="hairline h-px w-6 shrink-0" aria-hidden />
+          {symbolsLine(t)}
+        </p>
+      </div>
     </div>
   );
 }
@@ -46,11 +68,11 @@ export function TierCard({ t, top }: { t: LadderTier; top: boolean }) {
 export function TierCards({ tiers, className }: { tiers: LadderTier[]; className?: string }) {
   const last = Math.max(...tiers.map((t) => t.tier));
   return (
-    <ul className={cn('grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4', className)} data-testid="tier-cards" aria-label="Reward tiers">
+    <ul className={cn('grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5', className)} data-testid="tier-cards" aria-label="Reward tiers">
       {tiers.map((t, i) => (
         <Reveal key={t.tier} as="li" delay={i * 0.08} className="flex">
           <div className="w-full">
-            <TierCard t={t} top={t.tier === last} />
+            <TierCard t={t} top={t.tier === last} steps={tiers.length} />
           </div>
         </Reveal>
       ))}
@@ -61,15 +83,18 @@ export function TierCards({ tiers, className }: { tiers: LadderTier[]; className
 /** Same footprint as four cards, shown while the status streams in, and when no rules text is available at all. */
 export function TierCardsSkeleton({ className }: { className?: string }) {
   return (
-    <ul className={cn('grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4', className)} data-testid="tier-cards-skeleton" aria-busy="true" aria-label="Reward tiers loading">
+    <ul className={cn('grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5', className)} data-testid="tier-cards-skeleton" aria-busy="true" aria-label="Reward tiers loading">
       {[1, 2, 3, 4].map((n) => (
-        <li key={n} className={cn(CARD, 'animate-pulse hover:translate-y-0')} aria-hidden>
-          <span className="h-7 w-16 rounded-full bg-white/[0.06]" />
-          <span className="mt-6 h-3 w-20 rounded bg-white/[0.05]" />
-          <span className="mt-2 h-8 w-12 rounded bg-white/[0.07]" />
-          <span className="mt-5 h-3 w-16 rounded bg-white/[0.05]" />
-          <span className="mt-2 h-11 w-28 rounded bg-white/[0.08]" />
-          <span className="mt-auto h-3 w-32 rounded bg-white/[0.05]" />
+        <li key={n} className={cn(EDGE, EDGE_PLAIN, 'hover:translate-y-0')} aria-hidden>
+          <div className={cn(SURFACE, 'animate-pulse')}>
+            <span className="h-7 w-16 rounded-full bg-white/[0.06]" />
+            <span className="mt-5 h-1 w-full rounded-full bg-white/[0.05]" />
+            <span className="mt-6 h-3 w-20 rounded bg-white/[0.05]" />
+            <span className="mt-2 h-8 w-12 rounded bg-white/[0.07]" />
+            <span className="mt-5 h-3 w-16 rounded bg-white/[0.05]" />
+            <span className="mt-2 h-11 w-28 rounded bg-white/[0.08]" />
+            <span className="mt-auto h-3 w-32 rounded bg-white/[0.05]" />
+          </div>
         </li>
       ))}
     </ul>
@@ -85,12 +110,27 @@ export function TierPills({ className }: { className?: string }) {
       {COPY.pills.map((p, i) => {
         const Icon = PILL_ICONS[i] ?? Clock;
         return (
-          <li key={p} className="inline-flex items-center gap-2 rounded-full border border-line bg-white/[0.03] px-3.5 py-2 text-[13px] text-fg-2">
-            <Icon size={15} strokeWidth={1.8} className="text-ember-2" aria-hidden />
+          <li key={p} className="inline-flex items-center gap-2.5 rounded-full border border-line bg-white/[0.03] py-1.5 pl-1.5 pr-4 text-[13px] text-fg-2 transition-colors duration-300 hover:border-line-2">
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-ember-soft text-ember-2" aria-hidden>
+              <Icon size={15} strokeWidth={1.8} />
+            </span>
             {p}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** "Live now · Cycle n" with a pulsing dot, beside the section head. */
+export function LiveBadge({ n, className }: { n?: number | null; className?: string }) {
+  return (
+    <span className={cn('glass inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-[13px] text-fg-2', className)}>
+      <span className="relative flex h-2 w-2" aria-hidden>
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ember opacity-60" />
+        <span className="relative inline-flex h-2 w-2 rounded-full bg-ember" />
+      </span>
+      Live now{n ? ` · Cycle ${n}` : ''}
+    </span>
   );
 }
