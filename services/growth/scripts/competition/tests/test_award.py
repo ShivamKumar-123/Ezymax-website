@@ -75,15 +75,11 @@ class Decide(unittest.TestCase):
         self.assertTrue(all(a["award_kind"] == "cash" for a in awards))
 
     def test_a_table_that_would_pay_more_than_the_share_is_refused(self):
-        """The ceiling is independent of the share table: a doctored POSITION_SHARES cannot overpay."""
-        original = dict(config.POSITION_SHARES)
-        try:
-            config.POSITION_SHARES[1] = D("9")
-            with self.assertRaises(RuntimeError):
-                decide(summary_for(100, 4000, 12, 12), ranked_rows(12), {"prizes": PRIZES})
-        finally:
-            config.POSITION_SHARES.clear()
-            config.POSITION_SHARES.update(original)
+        """The ceiling is independent of the share table: shares that add up to more than the pool - however they
+        reached the window - can never post more than the published share of the tier's fee revenue."""
+        doctored = ranking.Rules(position_shares=((1, D("9")),))
+        with self.assertRaises(RuntimeError):
+            decide(summary_for(100, 4000, 12, 12), ranked_rows(12), {"prizes": PRIZES}, doctored)
 
     def test_no_prize_table_for_a_tier_awards_nothing_in_it(self):
         awards, decisions = decide(summary_for(1000, 100000, 12, 12), ranked_rows(12, tier=1000), {"prizes": PRIZES})

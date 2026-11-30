@@ -34,9 +34,10 @@ sys.path.insert(1, str(HERE.parent / "lot_rewards"))
 import comp_config as config  # noqa: E402
 import rank as ranking  # noqa: E402
 from comp_ops import External, Ops, competition_get, sh, ts, wallet_credit, wallet_lookup  # noqa: E402
+from comp_ops import Window  # noqa: E402
 
 UTC = timezone.utc
-FIELDS = ["window", "deposit_tier", "position", "user_id", "pseudonym", "qualifying_lots", "prize_name", "award_kind", "cash_usd", "gate", "idempotency_key", "status", "http", "detail", "posted_at", "rules_version"]
+FIELDS = ["window", "deposit_tier", "position", "user_id", "pseudonym", "qualifying_lots", "prize_name", "award_kind", "cash_usd", "gate", "idempotency_key", "status", "http", "detail", "wallet_txn", "replayed", "posted_at", "rules_version"]
 ANON_FIELDS = ["window", "deposit_tier", "position", "pseudonym", "qualifying_lots", "prize_name", "award_kind", "cash_usd", "gate"]
 
 
@@ -50,32 +51,35 @@ def fresh_run(ops: Ops, tag: str, now: datetime) -> pathlib.Path:
     sh(["run_window.py", "export", "--data", str(data)])
     if ops.snapshots.exists():
         (data / "equity_snapshots.csv").write_bytes(ops.snapshots.read_bytes())
-    sh(["run_window.py", "run", "--data", str(data), "--out", str(d), "--now", now.isoformat(), "--entrants", str(ops.entrants)])
+    dq = ops.wdir / "disqualified.json"
+    sh(["run_window.py", "run", "--data", str(data), "--out", str(d), "--now", now.isoformat(), "--entrants", str(ops.entrants), "--window", str(ops.window_file), *(["--disqualified", str(dq)] if dq.exists() else [])])
     return d
 
 
 def prizes_of(api: dict | None, tier: int) -> list[dict]:
-    return [p for p in ((api or {}).get("prizes") or []) if int(p.get("depositTier", 0)) == int(tier)]
+    """The live window's prize set for one tier, active rows only (an inactive row is not awarded)."""
+    return ranking.active_prizes([p for p in ((api or {}).get("prizes") or []) if int(p.get("depositTier", 0)) == int(tier)])
 
 
-def decide(summary: dict, ranked_rows: list[dict], api: dict | None) -> tuple[list[dict], list[dict]]:
+def decide(summary: dict, ranked_rows: list[dict], api: dict | None, rules: ranking.Rules | None = None) -> tuple[list[dict], list[dict]]:
     """(award rows, per-tier decisions) from one run's ranking and the owner's prize table."""
     awards, decisions = [], []
+    rules = rules or ranking.DEFAULT
     by_tier: dict[int, list[dict]] = {}
     for r in ranked_rows:
         by_tier.setdefault(int(r["deposit_tier"]), []).append({**r, "rank": int(r["rank"]) if str(r.get("rank") or "").strip() else None, "qualified": r.get("qualified") == "y", "user_id": int(r["user_id"])})
-    for t in (int(x) for x in config.DEPOSIT_TIERS):
+    for t in (int(x) for x in rules.deposit_tiers):
         tier_row = next((x for x in summary["tiers"] if int(x["depositUsd"]) == t), {"feeRevenueUsd": 0, "entrants": 0, "qualified": 0})
         fee = D(str(tier_row.get("feeRevenueUsd") or 0))
         prize_rows = prizes_of(api, t)
         ranked = by_tier.get(t, [])
-        gate, why, rows = ranking.awards_for_tier(ranked, prize_rows, fee)
+        gate, why, rows = ranking.awards_for_tier(ranked, prize_rows, fee, rules)
         cost, known = ranking.prize_cost(prize_rows)
         cash_total = sum(r["cash_usd"] for r in rows)
-        ceiling = (fee * config.CASH_SHARE).quantize(D("0.01"))
+        ceiling = (fee * rules.cash_share).quantize(D("0.01"))
         if cash_total > ceiling:  # the code-level ceiling, independent of the share table
             raise RuntimeError(f"tier {t}: cash {cash_total} exceeds the published share {ceiling} of fee revenue {fee}")
-        decisions.append({"depositUsd": t, "entrants": tier_row.get("entrants", 0), "qualified": tier_row.get("qualified", 0), "feeRevenueUsd": float(fee), "prizeCostUsd": float(cost) if cost is not None else None, "prizeCostKnown": known, "cover": float(ranking.cover(fee, cost)) if ranking.cover(fee, cost) is not None else None, "gate": gate, "gateFinal": True, "why": why, "cashUsd": float(cash_total), "minEntrants": config.MIN_QUALIFIED_ENTRANTS})
+        decisions.append({"depositUsd": t, "entrants": tier_row.get("entrants", 0), "qualified": tier_row.get("qualified", 0), "feeRevenueUsd": float(fee), "prizeCostUsd": float(cost) if cost is not None else None, "prizeCostKnown": known, "cover": float(ranking.cover(fee, cost)) if ranking.cover(fee, cost) is not None else None, "gate": gate, "gateFinal": True, "why": why, "cashUsd": float(cash_total), "minEntrants": rules.min_qualified})
         for r in rows:
             awards.append({**r, "deposit_tier": t, "gate": gate})
     return awards, decisions
@@ -86,7 +90,7 @@ def post_cash(ops: Ops, rows: list[dict], start_date: str, execute: bool, note: 
     results = []
     for r in rows:
         amt = D(str(r["cash_usd"])).quantize(D("0.01"))
-        row = {**r, "idempotency_key": "", "status": "", "http": "", "detail": "", "posted_at": ""}
+        row = {**r, "idempotency_key": "", "status": "", "http": "", "detail": "", "wallet_txn": "", "replayed": "n", "posted_at": ""}
         if r["award_kind"] != "cash" or amt <= 0:
             row["status"] = "no_cash"
             results.append(row)
@@ -99,15 +103,15 @@ def post_cash(ops: Ops, rows: list[dict], start_date: str, execute: bool, note: 
             continue
         st, found = wallet_lookup(key)
         if st == 200 and found and found.get("txn_id") is not None:
-            row.update(status="already_booked", http=str(st), detail=f"key found before posting: txn {found.get('txn_id')}")
+            row.update(status="already_booked", http=str(st), detail=f"key found before posting: txn {found.get('txn_id')}", wallet_txn=str(found.get("txn_id") or ""), replayed="y")
             results.append(row)
             continue
         st, res = wallet_credit(int(r["user_id"]), f"{amt:.2f}", key, note)
         row["http"] = str(st)
         if 200 <= st < 300 and res.get("replayed"):
-            row.update(status="already_booked", detail=f"replayed txn {res.get('txn_id')}")
+            row.update(status="already_booked", detail=f"replayed txn {res.get('txn_id')}", wallet_txn=str(res.get("txn_id") or ""), replayed="y")
         elif 200 <= st < 300:
-            row.update(status="booked", posted_at=datetime.now(UTC).isoformat(timespec="seconds"), detail=f"txn {res.get('txn_id')}")
+            row.update(status="booked", posted_at=datetime.now(UTC).isoformat(timespec="seconds"), detail=f"txn {res.get('txn_id')}", wallet_txn=str(res.get("txn_id") or ""))
         elif st == 409:
             row.update(status="already_booked", detail="409 " + str(res)[:160])
         else:
@@ -154,8 +158,9 @@ def main(argv=None):
     with open(run_a / "ranking.csv", encoding="utf-8") as f:
         ranked_rows = list(csv.DictReader(f))
     api = competition_get()
+    rules = ranking.Rules.of(w.api_window())
     try:
-        awards, decisions = decide(summary, ranked_rows, api)
+        awards, decisions = decide(summary, ranked_rows, api, rules)
     except RuntimeError as e:
         ops.set_pause(f"award: {e}")
         ops.log(f"AWARD STOPPED: {e}; PAUSE written")

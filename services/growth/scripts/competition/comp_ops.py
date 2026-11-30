@@ -77,6 +77,14 @@ class Window:
     dir: str = "windows/1"
     closedNowAt: str | None = None
     closedAt: str | None = None
+    # the published numbers of THIS window (the owner's next-window settings are written in when it rolls)
+    depositTiers: list | None = None
+    windowDays: int | None = None
+    minQualifiedEntrants: int | None = None
+    coverMultiple: float | None = None
+    cashShare: float | None = None
+    positionShares: dict | None = None
+    splitShare: float | None = None
 
     @classmethod
     def default(cls) -> "Window":
@@ -100,16 +108,42 @@ class Window:
         return self.end_day() + timedelta(days=config.AWARD_DAY_OFFSET)
 
     def api_window(self) -> dict:
-        return {"n": self.n, "start": self.start, "end": self.end, "rulesVersion": self.rulesVersion, "allowEarlyClose": self.allowEarlyClose}
+        return {
+            "n": self.n, "start": self.start, "end": self.end, "rulesVersion": self.rulesVersion, "allowEarlyClose": self.allowEarlyClose,
+            "depositTiers": [int(x) for x in (self.depositTiers or config.DEPOSIT_TIERS)],
+            "windowDays": int(self.windowDays or config.WINDOW_DAYS),
+            "minQualifiedEntrants": int(self.minQualifiedEntrants or config.MIN_QUALIFIED_ENTRANTS),
+            "coverMultiple": float(self.coverMultiple or config.COVER_MULTIPLE),
+            "cashShare": float(self.cashShare or config.CASH_SHARE),
+            "positionShares": self.positionShares or {str(k): float(v) for k, v in config.POSITION_SHARES.items()},
+            "splitShare": float(self.splitShare or config.SPLIT_SHARE),
+            "positionsSplit": list(config.POSITIONS_SPLIT),
+        }
+
+    def days(self) -> int:
+        return int(self.windowDays or config.WINDOW_DAYS)
 
 
-def next_window(prev: Window, start_day: date | None = None) -> Window:
-    """The window after `prev`: starts the day after its end at 00:00 server time, runs WINDOW_DAYS days, same
-    frozen rules, its own folder and its own award keys."""
+def next_window(prev: Window, start_day: date | None = None, settings: dict | None = None) -> Window:
+    """The window after `prev`: starts the day after its end at 00:00 server time, runs its own number of days,
+    same frozen rules, its own folder and its own award keys. `settings` is the owner's next-window form from the
+    Back Office (growth `competition.settings.next`): it is applied HERE and nowhere else, so an open window is
+    always judged by the terms it published."""
+    sett = {k: v for k, v in (settings or {}).items() if v is not None}
+    days = int(sett.get("windowDays") or prev.days())
     s = start_day or (prev.end_day() + timedelta(days=1))
-    e = s + timedelta(days=config.WINDOW_DAYS - 1)
+    e = s + timedelta(days=days - 1)
     n = prev.n + 1
-    return Window(n=n, start=server_iso(s), end=server_iso(e, "23:59:59"), rulesVersion=config.RULES_VERSION, allowEarlyClose=True, dir=f"windows/{n}")
+    return Window(
+        n=n, start=server_iso(s), end=server_iso(e, "23:59:59"), rulesVersion=config.RULES_VERSION, allowEarlyClose=True, dir=f"windows/{n}",
+        depositTiers=sett.get("depositTiers") or prev.depositTiers,
+        windowDays=days,
+        minQualifiedEntrants=sett.get("minQualifiedEntrants") or prev.minQualifiedEntrants,
+        coverMultiple=sett.get("coverMultiple") or prev.coverMultiple,
+        cashShare=sett.get("cashShare") or prev.cashShare,
+        positionShares=sett.get("positionShares") or prev.positionShares,
+        splitShare=sett.get("splitShare") or prev.splitShare,
+    )
 
 
 def frozen_end(w: Window, closed_now_at: str) -> Window:
@@ -276,6 +310,11 @@ def put_rules(body: dict) -> tuple[int, dict]:
     return _call(f"{_growth_base()}/v1/growth/admin/competition/rules", _growth_headers(), body, method="PUT")
 
 
+def put_entrants(body: dict) -> tuple[int, dict]:
+    """The runner's entrant rows for the open window (Back Office only; never public)."""
+    return _call(f"{_growth_base()}/v1/growth/admin/competition/entrants", _growth_headers(), body, method="PUT")
+
+
 def post_window(body: dict) -> tuple[int, dict]:
     return _call(f"{_growth_base()}/v1/growth/admin/competition/windows", _growth_headers(), body)
 
@@ -340,6 +379,10 @@ class External:
 
     def post_winners(self, body: dict) -> tuple[int, dict]:
         return post_winners(body) if self.live else self._would("POST competition/winners", body)
+
+    def put_entrants(self, body: dict) -> tuple[int, dict]:
+        shown = {**body, "entrants": f"[{len(body.get('entrants') or [])} rows]"}
+        return put_entrants(body) if self.live else self._would("PUT competition/entrants", shown)
 
     def notify(self, user_id: int, title: str, body: str, link: str, key: str) -> tuple[int, dict]:
         return notify_in_app(user_id, title, body, link, key) if self.live else self._would(f"NOTIFY user {user_id}", {"title": title, "body": body, "dedupeKey": key})

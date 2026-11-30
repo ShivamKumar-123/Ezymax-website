@@ -82,24 +82,28 @@ def plan(state: str | None, day: int, end_day: int, window_closed: bool = False,
     return acts
 
 
-def gate_projection(tiers: list[dict], api: dict | None) -> list[dict]:
+def gate_projection(tiers: list[dict], api: dict | None, window=None) -> list[dict]:
     """The per-tier panel for the Back Office: entrants, qualified, measured fee revenue, prize cost, cover and
     the gate as it stands today (`gateFinal` false: the public page shows nothing until the window closes)."""
     out = []
+    rules = ranking.Rules.of(window.api_window() if window is not None else None)
     for t in tiers:
         tier = int(t["depositUsd"])
-        prize_rows = [p for p in ((api or {}).get("prizes") or []) if int(p.get("depositTier", 0)) == tier]
+        prize_rows = ranking.active_prizes([p for p in ((api or {}).get("prizes") or []) if int(p.get("depositTier", 0)) == tier])
         fee = D(str(t.get("feeRevenueUsd") or 0))
         cost, known = ranking.prize_cost(prize_rows)
         c = ranking.cover(fee, cost)
-        gate, why = ranking.gate_for(int(t.get("qualified") or 0), fee, prize_rows)
-        cash = sum(ranking.cash_awards(fee, [p for p, _ in ranking.expand_positions(prize_rows)]).values()) if gate == "cash" else D("0")
+        gate, why = ranking.gate_for(int(t.get("qualified") or 0), fee, prize_rows, rules)
+        cash = sum(ranking.cash_awards(fee, [p for p, _ in ranking.expand_positions(prize_rows)], rules).values()) if gate == "cash" else D("0")
+        estimates = sum(1 for p in prize_rows if (p.get("costSource") or "estimate") == "estimate" and p.get("prizeCostUsd") is not None)
         out.append({
             "depositUsd": tier, "entrants": t.get("entrants", 0), "qualified": t.get("qualified", 0),
             "feeRevenueUsd": float(fee), "commissionUsd": float(D(str(t.get("commissionUsd") or 0))), "markupUsd": float(D(str(t.get("markupUsd") or 0))),
             "prizeCostUsd": float(cost) if cost is not None else None, "prizeCostKnown": known,
             "cover": float(c) if c is not None else None, "coverTone": ranking.cover_tone(c),
-            "gate": gate, "gateFinal": False, "why": why, "cashPoolUsd": float(cash), "minEntrants": config.MIN_QUALIFIED_ENTRANTS,
+            "requiredRevenueUsd": float(cost * rules.cover_multiple) if cost is not None else None,
+            "costEstimates": estimates,
+            "gate": gate, "gateFinal": False, "why": why, "cashPoolUsd": float(cash), "minEntrants": rules.min_qualified,
         })
     return out
 
@@ -119,6 +123,26 @@ def website_expectations(new: Window, old: Window | None) -> tuple[list[str], li
     return must, must_not
 
 
+def entrant_rows(ranked: list[dict]) -> list[dict]:
+    """The Back Office's entrants table (internal ids, never public)."""
+    out = []
+    for r in ranked:
+        out.append({
+            "userId": int(r["user_id"]),
+            "pseudonym": r.get("pseudonym") or "",
+            "depositTier": int(r["deposit_tier"]),
+            "enteredAt": r.get("credited_at") or None,
+            "firstDepositUsd": float(D(str(r.get("first_deposit_usd") or 0))),
+            "qualifyingLots": float(D(str(r.get("qualifying_lots") or 0))),
+            "rawLots": float(D(str(r.get("raw_lots") or 0))),
+            "qualifyingTrades": int(r.get("qualifying_trades") or 0),
+            "rank": int(r["rank"]) if str(r.get("rank") or "").strip() else None,
+            "state": r.get("state") or "active",
+            "feeRevenueUsd": float(D(str(r.get("fee_revenue_usd") or 0))),
+        })
+    return out
+
+
 def notice_text(row: dict, tier: int, day: int, days_left: int) -> tuple[str, str]:
     rank = row.get("rank")
     lots = D(str(row.get("qualifying_lots") or 0))
@@ -128,13 +152,25 @@ def notice_text(row: dict, tier: int, day: int, days_left: int) -> tuple[str, st
 
 
 # ------------------------------------------------------------------------------------------------ steps
-def export_and_run(ops: Ops, d, now: datetime) -> pathlib.Path:
+def disqualified_file(ops: Ops, api: dict | None, n: int) -> pathlib.Path:
+    """The owner's disqualifications for this window, saved beside the ops folder so a rerun from the CSVs
+    reproduces the same ranking. The API is the source; when it is unreachable the last list is used."""
+    f = ops.wdir / "disqualified.json"
+    rows = [int(e["userId"]) for e in ((api or {}).get("entrants") or []) if int(e.get("n") or 0) == n and e.get("disqualified")]
+    if api is not None:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(sorted(rows)) + "\n", encoding="utf-8")
+    return f
+
+
+def export_and_run(ops: Ops, d, now: datetime, api: dict | None = None) -> pathlib.Path:
     run = ops.run_dir(d)
     data = run / "data"
     sh(["run_window.py", "export", "--data", str(data)])
     if ops.snapshots.exists():
         (data / "equity_snapshots.csv").write_bytes(ops.snapshots.read_bytes())
-    sh(["run_window.py", "run", "--data", str(data), "--out", str(run), "--now", now.isoformat(), "--entrants", str(ops.entrants)])
+    dq = disqualified_file(ops, api, ops.window.n)
+    sh(["run_window.py", "run", "--data", str(data), "--out", str(run), "--now", now.isoformat(), "--entrants", str(ops.entrants), "--window", str(ops.window_file), *(["--disqualified", str(dq)] if dq.exists() else [])])
     return run
 
 
@@ -231,7 +267,7 @@ def run_day(ops: Ops, ext: External, d, now: datetime, api: dict | None, mode: M
             ext.put_status({"window": w.api_window(), "status": {**(api.get("status") or {}), "day": day, "paused": ops.paused(), "pausedReason": ops.pause_reason() or None, "lastSuccessfulRun": now.isoformat(timespec="seconds"), "lastError": None, "lastErrorAt": None}})
         return None
     if acts == ["start"]:
-        nw = next_window(w, start_day=d)
+        nw = next_window(w, start_day=d, settings=((api or {}).get("settings") or {}).get("next"))
         ops.log(f"{tag} | owner switched back to running: window {nw.n} starts {nw.start} → {nw.end}")
         if not mode.local:
             return None
@@ -241,15 +277,17 @@ def run_day(ops: Ops, ext: External, d, now: datetime, api: dict | None, mode: M
         return "started"
 
     done_lines, warnings = [], []
-    run = export_and_run(ops, d, now)
+    run = export_and_run(ops, d, now, api)
     added = record_entrants(ops, run, write=mode.local)
     summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))
-    tiers = gate_projection(summary["tiers"], api)
+    tiers = gate_projection(summary["tiers"], api, w)
     entrants = sum(int(t["entrants"]) for t in tiers)
     qualified = sum(int(t["qualified"]) for t in tiers)
     with open(run / "ranking.csv", encoding="utf-8") as f:
         ranked = list(csv.DictReader(f))
 
+    if api and not mode.name == "dry":
+        ext.put_entrants({"n": w.n, "entrants": entrant_rows(ranked)})
     for n in config.NOTICE_DAYS:
         if f"notice_day{n}" in acts:
             left = max(0, end_day - day)
@@ -291,7 +329,7 @@ def run_day(ops: Ops, ext: External, d, now: datetime, api: dict | None, mode: M
             ops.log(closed_line(closed, bool(w.closedNowAt)))
         elif "roll" in acts:
             ops.write_window(closed)
-            nw = next_window(w)
+            nw = next_window(w, settings=((api or {}).get("settings") or {}).get("next"))
             ops.write_window(nw)
             ops.mark("website_check_pending", {"newEnd": nw.end, "oldEnd": w.end})
             ext.put_rules(rules_payload(nw, api))
@@ -330,6 +368,7 @@ def run_day(ops: Ops, ext: External, d, now: datetime, api: dict | None, mode: M
                 "paused": ops.paused(), "pausedReason": ops.pause_reason() or None,
                 "lastSuccessfulRun": now.isoformat(timespec="seconds"), "lastError": None, "lastErrorAt": None,
                 "configHash": config.RULES_CONFIG_HASH, "termsVersion": terms_version(),
+                "nextRunAt": (server_midnight(d + timedelta(days=1)) + timedelta(minutes=35)).isoformat(timespec="seconds"),
                 **extra,
             },
         }

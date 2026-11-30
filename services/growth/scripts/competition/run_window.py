@@ -216,7 +216,7 @@ def markups_of(data: pathlib.Path):
 
 
 # ------------------------------------------------------------------------------------------------------ the window
-def evaluate(data: pathlib.Path, window_start: datetime, window_end: datetime, now: datetime, snapshots: dict | None = None, pseudonyms: dict[int, str] | None = None) -> dict:
+def evaluate(data: pathlib.Path, window_start: datetime, window_end: datetime, now: datetime, snapshots: dict | None = None, pseudonyms: dict[int, str] | None = None, rules: ranking.Rules | None = None, disqualified: set[int] | None = None) -> dict:
     """Every entrant of the window with their qualifying lots, fee revenue and rank, plus the per-tier totals."""
     inst, deals, comm, group = load_deals(data)
     users, staff, ib, groups = eligibility(data)
@@ -224,13 +224,15 @@ def evaluate(data: pathlib.Path, window_start: datetime, window_end: datetime, n
     balances = balances_by_user(data)
     markups = markups_of(data)
     pseudonyms = pseudonyms or {}
+    rules = rules or ranking.DEFAULT
+    disqualified = disqualified or set()
     by_user = defaultdict(list)
     for d in deals:
         by_user[d.user_id].append(d)
 
     rows, decisions = [], []
     for uid, (at, amt) in sorted(firsts.items()):
-        tier = ranking.entry_tier(amt, at, window_start, window_end)
+        tier = ranking.entry_tier(amt, at, window_start, window_end, rules)
         if tier is None:
             continue
         ok, reason = eligible(uid, users, staff, ib, groups)
@@ -244,14 +246,16 @@ def evaluate(data: pathlib.Path, window_start: datetime, window_end: datetime, n
         paused = frozenset(x for x in paused_days_from_equity(merged, band) if x <= server_day(now))
         mine = by_user.get(uid, [])
         lots, trades, syms, fee, commission, markup, last_close = D("0"), 0, set(), D("0"), D("0"), D("0"), ""
-        fee_all = D("0")
+        fee_all, raw_all = D("0"), D("0")
         for d in sorted(mine, key=lambda x: (x.close_time, x.deal_id)):
             ctx = Context(window_start, window_end, hedged=is_hedged(d, mine), paused_days=paused)
             fails = failing_rules(d, band, ctx)
             i = inst.get(d.symbol)
             rev = deal_revenue(i, group[d.deal_id], d.volume, comm[d.deal_id], markups) if i else None
-            if "window" not in fails and rev:
-                fee_all += rev.fee  # every executed deal of the entrant inside the window: the tier's fee revenue
+            if "window" not in fails:
+                raw_all += d.volume  # every executed deal of the entrant inside the window ...
+                if rev:
+                    fee_all += rev.fee  # ... and the fee revenue it generated: the tier's cover
             if fails:
                 continue
             w = weight_of(d.symbol, d.asset_class, d.instrument)
@@ -267,14 +271,17 @@ def evaluate(data: pathlib.Path, window_start: datetime, window_end: datetime, n
             "user_id": uid, "deposit_tier": int(tier), "first_deposit_usd": f"{amt:.2f}", "credited_at": at.isoformat(),
             "qualifying_lots": f"{lots:.4f}", "qualifying_trades": trades, "distinct_symbols": len(syms), "last_qualifying_close": last_close,
             "fee_revenue_usd": f"{fee_all:.2f}", "fee_revenue_qualifying_usd": f"{fee:.2f}", "commission_usd": f"{commission:.2f}", "markup_usd": f"{markup:.2f}",
+            "raw_lots": f"{raw_all:.4f}", "paused_days": len(paused),
+            "disqualified": "y" if uid in disqualified else "n",
+            "state": "disqualified" if uid in disqualified else ("equity_paused" if paused else "active"),
             "pseudonym": pseudonyms.get(uid, ""), "config_hash": CONFIG_HASH, "rules_version": config.RULES_VERSION,
         })
 
     tiers = []
     ranked_all: dict[int, list[dict]] = {}
-    for t in config.DEPOSIT_TIERS:
+    for t in rules.deposit_tiers:
         mine = [r for r in rows if r["deposit_tier"] == int(t)]
-        ranked = ranking.rank_tier(mine)
+        ranked = ranking.rank_tier(mine, rules)
         ranked_all[int(t)] = ranked
         fee = sum(D(r["fee_revenue_usd"]) for r in mine)
         commission = sum(D(r["commission_usd"]) for r in mine)
@@ -323,6 +330,14 @@ def assign_pseudonyms(rows: list[dict], existing: dict[int, str]) -> dict[int, s
     return out
 
 
+def read_disqualified(path: pathlib.Path | None) -> set[int]:
+    """The owner's disqualifications (the runner writes the API's list beside the run, so a rerun from the CSVs
+    reproduces the same ranking)."""
+    if not path or not path.exists():
+        return set()
+    return {int(x) for x in json.loads(path.read_text(encoding="utf-8")) if str(x).strip().isdigit()}
+
+
 def cmd_run(a: argparse.Namespace) -> None:
     data, out = pathlib.Path(a.data), pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -337,18 +352,20 @@ def cmd_run(a: argparse.Namespace) -> None:
             for u, v in users.items():
                 snaps.setdefault(u, {})[day] = v
     existing = read_pseudonyms(pathlib.Path(a.entrants)) if a.entrants else {}
-    first_pass = evaluate(data, ws, we, now, snaps, existing)
+    rules = ranking.Rules.of(json.loads(pathlib.Path(a.window).read_text(encoding="utf-8"))) if a.window else ranking.DEFAULT
+    dq = read_disqualified(pathlib.Path(a.disqualified) if a.disqualified else None)
+    first_pass = evaluate(data, ws, we, now, snaps, existing, rules, dq)
     names = assign_pseudonyms(first_pass["rows"], existing)
-    res = evaluate(data, ws, we, now, snaps, names)
+    res = evaluate(data, ws, we, now, snaps, names, rules, dq)
     rows = res["rows"]
-    write_csv(out / "entrants.csv", rows, ["user_id", "deposit_tier", "first_deposit_usd", "credited_at", "qualifying_lots", "qualifying_trades", "distinct_symbols", "last_qualifying_close", "fee_revenue_usd", "fee_revenue_qualifying_usd", "commission_usd", "markup_usd", "pseudonym", "config_hash", "rules_version"])
+    write_csv(out / "entrants.csv", rows, ["user_id", "deposit_tier", "first_deposit_usd", "credited_at", "qualifying_lots", "qualifying_trades", "distinct_symbols", "raw_lots", "last_qualifying_close", "fee_revenue_usd", "fee_revenue_qualifying_usd", "commission_usd", "markup_usd", "state", "disqualified", "pseudonym", "config_hash", "rules_version"])
     write_csv(out / "entry_decisions.csv", res["decisions"], ["user_id", "deposit_tier", "first_deposit_usd", "credited_at", "eligible", "reason"])
     ranked_rows = []
     for t, ranked in res["ranked"].items():
         for r in ranked:
-            ranked_rows.append({"deposit_tier": t, "rank": r["rank"] or "", "user_id": r["user_id"], "pseudonym": r.get("pseudonym", ""), "qualifying_lots": r["qualifying_lots"], "qualifying_trades": r["qualifying_trades"], "qualified": "y" if r["qualified"] else "n", "last_qualifying_close": r.get("last_qualifying_close", "")})
-    write_csv(out / "ranking.csv", ranked_rows, ["deposit_tier", "rank", "user_id", "pseudonym", "qualifying_lots", "qualifying_trades", "qualified", "last_qualifying_close"])
-    leaderboard = {str(t): ranking.leaderboard(res["ranked"][t], names) for t in (int(x) for x in config.DEPOSIT_TIERS)}
+            ranked_rows.append({"deposit_tier": t, "rank": r["rank"] or "", "user_id": r["user_id"], "pseudonym": r.get("pseudonym", ""), "qualifying_lots": r["qualifying_lots"], "qualifying_trades": r["qualifying_trades"], "raw_lots": r.get("raw_lots", ""), "qualified": "y" if r["qualified"] else "n", "state": r.get("state", "active"), "first_deposit_usd": r.get("first_deposit_usd", ""), "credited_at": r.get("credited_at", ""), "fee_revenue_usd": r.get("fee_revenue_usd", ""), "last_qualifying_close": r.get("last_qualifying_close", "")})
+    write_csv(out / "ranking.csv", ranked_rows, ["deposit_tier", "rank", "user_id", "pseudonym", "qualifying_lots", "qualifying_trades", "raw_lots", "qualified", "state", "first_deposit_usd", "credited_at", "fee_revenue_usd", "last_qualifying_close"])
+    leaderboard = {str(int(t)): ranking.leaderboard(res["ranked"][int(t)], names) for t in rules.deposit_tiers}
     summary = {"now": now.isoformat(), "window": {"start": ws.isoformat(), "end": we.isoformat(), "n": config.WINDOW_N}, "entrants": len(rows), "tiers": res["tiers"], "leaderboard": leaderboard, "configHash": CONFIG_HASH, "rulesVersion": config.RULES_VERSION}
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "leaderboard"}, indent=2))
@@ -370,6 +387,8 @@ def main(argv=None):
     r.add_argument("--window-start")
     r.add_argument("--window-end")
     r.add_argument("--entrants", help="the window's entrants.csv (keeps pseudonyms stable)")
+    r.add_argument("--window", help="window.json: the published numbers of the window being run")
+    r.add_argument("--disqualified", help="JSON list of disqualified user ids (the owner's, from the Back Office)")
     r.add_argument("--snapshots")
     r.set_defaults(fn=cmd_run)
     a = p.parse_args(argv)

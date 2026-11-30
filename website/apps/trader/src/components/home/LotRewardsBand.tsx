@@ -27,7 +27,7 @@ export function LotRewardsBandView({ status }: { status: LotRewardsPublic | null
   }
   const tiers = ladderOf(status);
   return (
-    <section id="lot-rewards" className="relative overflow-hidden py-12 sm:py-16 lg:py-20" aria-labelledby="lot-rewards-title">
+    <section id="lot-rewards" className="relative overflow-hidden pb-12 pt-4 sm:pb-16 sm:pt-6 lg:pb-20 lg:pt-8" aria-labelledby="lot-rewards-title">
       <div aria-hidden className="glow-ember right-[-20%] top-[-10%] h-[80%] w-[55%] opacity-30" />
       <div aria-hidden className="glow-ember left-[-25%] bottom-[-30%] h-[60%] w-[45%] opacity-15" />
       <div className="container-site relative">

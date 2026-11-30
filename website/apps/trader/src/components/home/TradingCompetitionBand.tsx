@@ -30,7 +30,7 @@ export function LiveCampaignBadge({ className }: { className?: string }) {
 
 function Shell({ children, busy }: { children: ReactNode; busy?: boolean }) {
   return (
-    <section id="trading-competition" className="relative overflow-hidden py-12 sm:py-16 lg:py-20" aria-labelledby="trading-competition-title" aria-busy={busy || undefined}>
+    <section id="trading-competition" className="relative overflow-hidden py-10 sm:py-12 lg:py-16" aria-labelledby="trading-competition-title" aria-busy={busy || undefined}>
       <div aria-hidden className="glow-ember left-[-20%] top-[-10%] h-[80%] w-[55%] opacity-30" />
       <div aria-hidden className="glow-ember right-[-25%] bottom-[-30%] h-[60%] w-[45%] opacity-15" />
       <div className="container-site relative">{children}</div>
@@ -40,7 +40,7 @@ function Shell({ children, busy }: { children: ReactNode; busy?: boolean }) {
 
 function CtaRow() {
   return (
-    <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-4" data-reveal>
+    <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4" data-reveal>
       <Button href={REGISTER_HREF}>{COMPETITION_COPY.cta}</Button>
       <Link href={COMPETITION_RULES_HREF} className="prose-link inline-flex items-center gap-1.5 text-[15px] text-fg">
         {COMPETITION_COPY.rules}
@@ -66,11 +66,11 @@ export function TradingCompetitionBandView({ status }: { status: CompetitionPubl
         <LiveCampaignBadge className="self-start" />
         <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} lead={d ? d.windowBrief : COMPETITION_COPY.sublineFallback} />
       </div>
-      <div className="mt-8 lg:mt-10">
+      <div className="mt-7 lg:mt-8">
         {tiers.length > 0 ? <TierPicker tiers={tiers} termsLine={status!.termsLine} eligibilityLine={status!.eligibilityLine} /> : <PrizeCardsSkeleton />}
       </div>
       <CtaRow />
-      <RiskNote className="mt-8 !text-[0.72rem]" />
+      <RiskNote className="mt-5 !text-[0.72rem]" />
     </Shell>
   );
 }
@@ -83,14 +83,14 @@ export function TradingCompetitionBandSkeleton() {
         <LiveCampaignBadge className="self-start" />
         <SectionHead id="trading-competition-title" lines={[COMPETITION_COPY.title]} lead={COMPETITION_COPY.sublineFallback} />
       </div>
-      <div className="mt-8 flex flex-wrap gap-2 lg:mt-10" aria-hidden data-testid="tier-pills-skeleton">
+      <div className="mt-7 flex flex-wrap gap-2 lg:mt-8" aria-hidden data-testid="tier-pills-skeleton">
         {[1, 2, 3].map((n) => (
           <span key={n} className="h-11 w-36 animate-pulse rounded-full bg-white/[0.06]" />
         ))}
       </div>
       <PrizeCardsSkeleton className="mt-6" />
       <CtaRow />
-      <RiskNote className="mt-8 !text-[0.72rem]" />
+      <RiskNote className="mt-5 !text-[0.72rem]" />
     </Shell>
   );
 }

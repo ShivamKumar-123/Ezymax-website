@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { TradingCompetitionBandSkeleton, TradingCompetitionBandView } from './TradingCompetitionBand';
-import type { CompetitionPublic } from '@/lib/competitionStatus';
+import { prizeImage, type CompetitionPublic } from '@/lib/competitionStatus';
 import window1 from '@/test/fixtures/competition-window1.json';
 import window2 from '@/test/fixtures/competition-window2.json';
 
@@ -93,4 +93,14 @@ describe('TradingCompetitionBand', () => {
     expect(code).not.toMatch(/\$ ?(100|300|1,000|1000)\b/);
     expect(code).not.toMatch(/\d{1,2} (November|December|January)|2026-\d\d|2027-\d\d/);
   });
+
+  it('serves an uploaded prize image through the proxy and drops anything else', () => {
+    expect(prizeImage('/images/competition/cruise.png')).toBe('/images/competition/cruise.png');
+    expect(prizeImage('media:0123456789abcdef01234567')).toBe('/api/prize-image/0123456789abcdef01234567');
+    expect(prizeImage('https://other.site/a.png')).toBeNull();
+    expect(prizeImage('/images/competition/../../etc/passwd')).toBeNull();
+    expect(prizeImage('media:nothex')).toBeNull();
+    expect(prizeImage('')).toBeNull();
+  });
+
 });

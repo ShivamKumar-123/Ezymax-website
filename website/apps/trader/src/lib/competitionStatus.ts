@@ -13,6 +13,20 @@ import { formatCycleDates, type LotRewardsState } from './lotRewardsStatus';
 export type CompetitionState = LotRewardsState;
 export type CompetitionWindow = { n?: number; start?: string; end?: string; rulesVersion?: string; allowEarlyClose?: boolean };
 export type CompetitionGate = 'open' | 'cash' | 'rolled' | 'n/a';
+/** The proxy that serves a prize image the owner uploaded (growth's tokenless media route, fetched server-side). */
+export const PRIZE_IMAGE_BASE = '/api/prize-image/';
+
+/**
+ * A prize image is either a file an engineer placed under `/images/competition/`, or one the owner uploaded in the
+ * Back Office, which travels as `media:<24 hex>` and is served through this app's proxy. Anything else is dropped.
+ */
+export function prizeImage(value: string): string | null {
+  if (!value) return null;
+  if (value.startsWith('/images/competition/') && !value.includes('..')) return value;
+  const m = /^media:([0-9a-f]{24})$/.exec(value);
+  return m ? `${PRIZE_IMAGE_BASE}${m[1]}` : null;
+}
+
 export type CompetitionPrize = { positionFrom: number; positionTo: number; positionLabel: string; name: string; image: string | null; icon: string | null };
 export type CompetitionTier = { depositUsd: number; entrants: number | null; qualified: number | null; gate: CompetitionGate; prizes: CompetitionPrize[] };
 export type LeaderboardRow = { rank: number; name: string; lots: number };
@@ -69,9 +83,9 @@ function prize(p: unknown): CompetitionPrize | null {
   const name = str(o.name, 120).trim();
   if (from === null || from < 1 || !name) return null;
   const to = Math.max(from, num(o.positionTo) ?? from);
-  const image = str(o.image, 300);
+  const image = prizeImage(str(o.image, 300));
   const icon = str(o.icon, 20);
-  return { positionFrom: from, positionTo: to, positionLabel: str(o.positionLabel, 30) || positionLabel(from, to), name, image: image && image.startsWith('/images/competition/') ? image : null, icon: icon || null };
+  return { positionFrom: from, positionTo: to, positionLabel: str(o.positionLabel, 30) || positionLabel(from, to), name, image, icon: icon || null };
 }
 
 function tier(t: unknown): CompetitionTier | null {

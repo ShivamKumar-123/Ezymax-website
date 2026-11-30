@@ -77,7 +77,18 @@ async fn the_seeded_prize_table_and_the_owner_moves() {
     assert_eq!(prizes.len(), 9, "the launch placeholder table");
     assert_eq!(prizes[0]["depositTier"], 100);
     assert_eq!(prizes[0]["name"], "Royal Enfield Continental GT 650");
-    assert!(prizes[0]["prizeCostUsd"].is_null(), "cost left for the owner: cash alternative only until set");
+    // the migration seeds a conservative estimate so physical awards can work from day one; the owner confirms it
+    assert_eq!(prizes[0]["prizeCostUsd"], json!(4500.0));
+    assert_eq!(prizes[0]["costSource"], "estimate");
+    assert_eq!(prizes[0]["windowFrom"], 1);
+    assert_eq!(prizes[0]["active"], true);
+    let by_name = |n: &str| prizes.iter().find(|p| p["name"] == n).cloned().unwrap_or_default();
+    assert_eq!(by_name("Mercedes")["prizeCostUsd"], json!(75000.0));
+    assert_eq!(by_name("PlayStation 5")["prizeCostUsd"], json!(650.0));
+    assert_eq!(by_name("Luxury cruise trip")["prizeCostUsd"], json!(1500.0), "per position (2nd-10th = nine of them)");
+    assert_eq!(body["settings"]["next"], json!({}));
+    assert_eq!(body["entrants"], json!([]));
+    assert!(body["status"]["fairPlayGrounds"].as_array().unwrap().iter().any(|g| g == "latency arbitrage"));
     assert_eq!(body["history"], json!([]));
     assert_eq!(body["winners"], json!([]));
 
