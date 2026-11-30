@@ -19,10 +19,12 @@ import config  # noqa: E402
 from ops_common import Cycle  # noqa: E402
 
 EARLY_CLOSE_CLAUSE = "Ezymex may end a cycle early by notice in the Client Area; tiers reached before the end time are paid in full; nothing counts after it."
+FEE_CAP_TERM = "**Per-client fee cap.** A reward is capped at 50% of the trading fees (commission and spread) your qualifying trades generated in the window. If the cap applies, the capped amount is paid and shown in your Client Area."
 
 # the two canonical cycles the terms hash is computed on (dates fixed, so only the wording moves the hash)
 _CANON_V1 = Cycle(n=1, start="2026-11-29T00:00:00+03:00", end="2026-12-19T23:59:59+03:00", rulesVersion="cycle-1-rules-v1", allowEarlyClose=False)
 _CANON_V2 = Cycle(n=2, start="2026-12-20T00:00:00+03:00", end="2027-01-09T23:59:59+03:00", rulesVersion="cycle-1-rules-v1", allowEarlyClose=True)
+_CANON_V3 = Cycle(n=2, start="2026-12-20T00:00:00+03:00", end="2027-01-09T23:59:59+03:00", rulesVersion="cycle-1-rules-v1", allowEarlyClose=True, perClientFeeCap=True)
 _CANON_PUBLISHED = date(2026, 12, 20)
 
 
@@ -34,15 +36,16 @@ def short_date(d: date) -> str:
     return f"{d.day} {d.strftime('%B')}"
 
 
-def terms_hash(allow_early_close: bool) -> str:
+def terms_hash(allow_early_close: bool, per_client_fee_cap: bool = False) -> str:
     """sha256[:12] of the wording (the text rendered for a canonical cycle, without the terms token)."""
-    canon = _CANON_V2 if allow_early_close else _CANON_V1
+    canon = _CANON_V3 if per_client_fee_cap else _CANON_V2 if allow_early_close else _CANON_V1
     return hashlib.sha256(_render(canon, _CANON_PUBLISHED, "").encode("utf-8")).hexdigest()[:12]
 
 
 def terms_version(cycle: Cycle) -> str:
-    """"terms-v1" (cycle 1's text), "terms-v2" (with the clause), or "terms-<hash>" for wording not yet labelled."""
-    h = terms_hash(cycle.allowEarlyClose)
+    """"terms-v1" (cycle 1's text), "terms-v2" (with the clause), "terms-v3" (clause + per-client fee cap), or
+    "terms-<hash>" for wording not yet labelled."""
+    h = terms_hash(cycle.allowEarlyClose, cycle.perClientFeeCap)
     return config.TERMS_VERSIONS.get(h, f"terms-{h}")
 
 
@@ -56,6 +59,7 @@ def _render(cycle: Cycle, published: date | None, terms_token: str) -> str:
     d10, d17 = s + timedelta(days=9), s + timedelta(days=16)
     cap = f"${config.POOL_CAP_USD:,}"
     clause = f" {EARLY_CLOSE_CLAUSE}" if cycle.allowEarlyClose else ""
+    fee_cap = f"\n\n{FEE_CAP_TERM}" if cycle.perClientFeeCap else ""
     if cycle.n == 1:
         footer = f"Rules version `{cycle.rulesVersion}` · config hash `{config.RULES_CONFIG_HASH}`{terms_token} · published 2026-11-29; live from 2026-11-29 00:00 server time by operator decision."
     else:
@@ -95,7 +99,7 @@ def _render(cycle: Cycle, published: date | None, terms_token: str) -> str:
 
 A qualifying trade is one closed trade that passed every rule above. There is no minimum number of trading days. Rewards are paid as withdrawable wallet credit, with no trading condition attached, on {short_date(pay)} (the day after the window ends). Withdrawals are permitted throughout the campaign.
 
-**Reward pool.** {cap} in total. Rewards are allocated in the order in which clients reached their tier (server time of the closing trade that reached it) until the pool is used; any client who reaches a tier after that is placed on a published waiting list and paid if the pool is extended.
+**Reward pool.** {cap} in total. Rewards are allocated in the order in which clients reached their tier (server time of the closing trade that reached it) until the pool is used; any client who reaches a tier after that is placed on a published waiting list and paid if the pool is extended.{fee_cap}
 
 **Leaderboard.** There is no ranked competition in this cycle.
 

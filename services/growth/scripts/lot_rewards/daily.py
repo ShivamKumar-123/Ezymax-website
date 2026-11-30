@@ -50,6 +50,7 @@ from decimal import Decimal as D
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import config  # noqa: E402
 from ops_common import Cycle, External, Ops, end_date, frozen_end, long_date, lot_rewards_get, next_cycle, server_midnight, sh, start_date, today_server  # noqa: E402
+from owner import exposure_csv_rows, exposure_rows, owner_pnl  # noqa: E402
 from payout import allocate  # noqa: E402
 from anon import anonymise_dir  # noqa: E402
 from rules_text import closed_line, rules_md, terms_version  # noqa: E402
@@ -152,7 +153,7 @@ def website_expectations(new: Cycle, old: Cycle | None) -> tuple[list[str], list
     return must, must_not
 
 
-def status_body(ops: Ops, day: int, tot: int, act: int, fin: list[dict], paid_usd: D | None, state: str | None, last_cover: float | None, extra: dict | None = None) -> dict:
+def status_body(ops: Ops, day: int, tot: int, act: int, fin: list[dict], paid_usd: D | None, state: str | None, last_cover: float | None, extra: dict | None = None, clients: list[dict] | None = None, end_day: int = 21) -> dict:
     """What the Back Office card shows: the cycle and the live numbers."""
     cap = D(str(config.POOL_CAP_USD))
     used = paid_usd if paid_usd is not None else sum(D(r["reward_usd"]) for r in allocate([dict(r) for r in fin], cap)[0]) if fin else D("0")
@@ -179,6 +180,8 @@ def status_body(ops: Ops, day: int, tot: int, act: int, fin: list[dict], paid_us
             "lastErrorAt": None,
             "configHash": config.RULES_CONFIG_HASH,
             "termsVersion": terms_version(c),
+            "ownerPnl": owner_pnl(clients or [], fin, day, end_day),
+            "exposureWatch": exposure_rows(clients or []),
             **(extra or {}),
         },
     }
@@ -446,6 +449,14 @@ def run_day(ops: Ops, ext: External, d, now: datetime, api: dict | None, mode: M
     act, tot = active_share(clients)
     with open(run / "finance.csv", encoding="utf-8") as f:
         fin = list(csv.DictReader(f))
+    # the dealing-desk watch (not a campaign rule): written beside the run, shown on the admin card, never read by payout.py
+    with open(run / "exposure_watch.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["user_id", "tier", "qualifying_lots", "raw_lots", "net_pnl_usd", "fee_revenue_usd", "days_active", "flagged"])
+        w.writeheader()
+        w.writerows(exposure_csv_rows(clients))
+    pnl = owner_pnl(clients, fin, day, end_day)
+    if pnl["projectedCoverTone"] in ("amber", "red"):
+        ops.log(f"{d} projected cover {pnl['projectedCover']:.2f}x ({pnl['projectedCoverTone']}): fee revenue ${pnl['feeRevenueUsd']:.2f} vs projected rewards ${pnl['projectedRewardsUsd']:.2f}; nothing can be overpaid (tripwire, per-client cap, pool cap at payout)")
     if "day7_active_share" in acts:
         ops.log(f"{d} day7 active share {act}/{tot} = {(act / tot * 100) if tot else 0:.0f}%" + (f" (caught up on day {day})" if day > 7 else ""))
         if tot and act / tot < 1 / 3:
@@ -521,9 +532,9 @@ def run_day(ops: Ops, ext: External, d, now: datetime, api: dict | None, mode: M
     if api and not rolled:
         if "warn_api" not in acts:
             ext.put_rules(rules_payload(c))  # idempotent: the public site reads the rules text from growth
-        st, _ = ext.put_status(status_body(ops, day, tot, act, fin, paid_usd, state, last_cover, extra))
+        st, _ = ext.put_status(status_body(ops, day, tot, act, fin, paid_usd, state, last_cover, extra, clients=clients, end_day=end_day))
         done_lines.append(f"status {st}")
-    ops.log(f"{tag} | enrolled {tot} (+{added}) | active {act}/{tot} | completers {len(fin)} | actions {acts} | {'; '.join(done_lines) or '-'} | flags {flags or '-'}{' | ' + mode.name.upper() if mode.name != 'live' else ''}")
+    ops.log(f"{tag} | enrolled {tot} (+{added}) | active {act}/{tot} | completers {len(fin)} | owner: fee ${pnl['feeRevenueUsd']:.2f} rewards ${pnl['rewardsEarnedUsd']:.2f} net ${pnl['netUsd']:.2f} cover {pnl['cover'] or 'n/a'} proj ${pnl['projectedRewardsUsd']:.2f} | exposure flags {len(exposure_rows(clients))} | actions {acts} | {'; '.join(done_lines) or '-'} | flags {flags or '-'}{' | ' + mode.name.upper() if mode.name != 'live' else ''}")
     return rolled
 
 

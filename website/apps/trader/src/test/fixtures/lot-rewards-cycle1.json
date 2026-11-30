@@ -6,7 +6,8 @@
     "start": "2026-11-29T00:00:00+03:00",
     "end": "2026-12-19T23:59:59+03:00",
     "rulesVersion": "cycle-1-rules-v1",
-    "allowEarlyClose": false
+    "allowEarlyClose": false,
+    "perClientFeeCap": false
   },
   "enrolled": 34,
   "day": 9,

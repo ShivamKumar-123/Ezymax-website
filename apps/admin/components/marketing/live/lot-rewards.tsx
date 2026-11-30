@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CalendarClock, CircleDollarSign, Flag, PauseCircle, Power, RefreshCw, Users } from "lucide-react";
+import { AlertTriangle, CalendarClock, ChevronDown, CircleDollarSign, Flag, PauseCircle, Power, RefreshCw, Users } from "lucide-react";
 import { Button, Card, Chip, DataTable, KpiCard, PageHeader, type Column } from "@ezymex/ui";
 import { Pager, TableSkeleton, useApi, when } from "@/components/live/kit";
 import { M, mkSend } from "./api";
@@ -9,6 +9,27 @@ import { MkError, ReadOnlyNote, int, usd, useAction, usePerms } from "./kit";
 
 /* The owner's switch for Lot Rewards (services/growth: lot_rewards). The qualifying rules are frozen per cycle in the
  * runner; this page only moves the state, clears a PAUSE, and shows what the runner reports after every run. */
+
+export type OwnerPnl = {
+  day: number;
+  endDay: number;
+  feeRevenueUsd: number;
+  commissionUsd: number;
+  markupUsd: number;
+  feeRevenueCompletersUsd: number;
+  rewardsEarnedUsd: number;
+  rewardsCappedRows: number;
+  poolCapUsd: number;
+  projectedRewardsUsd: number;
+  netUsd: number;
+  cover: number | null;
+  coverTone: "ok" | "amber" | "red" | "n/a";
+  projectedCover: number | null;
+  projectedCoverTone: "ok" | "amber" | "red" | "n/a";
+  perClientFeeCap: boolean;
+  labels: Record<string, string>;
+};
+export type ExposureRow = { userId: number; tier: string; qualifyingLots: number; rawLots: number; netPnlUsd: number; feeRevenueUsd: number; daysActive: number };
 
 export type LotRewardsState = "running" | "closing" | "closed_now" | "closed";
 export type LotRewards = {
@@ -18,7 +39,7 @@ export type LotRewards = {
   closedNowAt: string | null;
   pauseClearedAt: string | null;
   pauseClearedBy: string | null;
-  cycle: { n?: number; start?: string; end?: string; rulesVersion?: string; allowEarlyClose?: boolean };
+  cycle: { n?: number; start?: string; end?: string; rulesVersion?: string; allowEarlyClose?: boolean; perClientFeeCap?: boolean };
   status: {
     day?: number;
     enrolled?: number;
@@ -39,6 +60,8 @@ export type LotRewards = {
     warnings?: string[];
     configHash?: string;
     termsVersion?: string;
+    ownerPnl?: OwnerPnl | null;
+    exposureWatch?: ExposureRow[];
     websiteCheck?: { ok?: boolean; checkedAt?: string; detail?: string } | null;
     updatedAt?: string;
   };
@@ -58,6 +81,112 @@ const STALE_HOURS = 26;
 const day = (iso?: string) => (iso ? when(iso).slice(0, 11) : "—");
 const hoursSince = (iso?: string | null) => (iso ? (Date.now() - new Date(iso).getTime()) / 3_600_000 : null);
 const cover = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v.toFixed(1)}×`);
+
+/* "How the owner makes money": the formula, the per-tier table and the four guards, as in RUNBOOK.md (modelled on the calibration averages). */
+const ECON_TIERS = [
+  { tier: 1, lots: 2, fee: 26, full: 57, pays: 14 },
+  { tier: 2, lots: 15, fee: 197, full: 430, pays: 107 },
+  { tier: 3, lots: 40, fee: 524, full: 1146, pays: 287 },
+  { tier: 4, lots: 100, fee: 1310, full: 2866, pays: 717 },
+];
+const GUARDS = [
+  ["Per-client 50% fee cap (cycle 2+, published term terms-v3)", "reward = min(tier reward, 0.5 × the client's own qualifying-trade fees)", "test_profit.py: FeeCap.test_cap_math_and_flags, test_cycle_1_is_unaffected"],
+  ["Aggregate tripwire 60%", "nothing is posted when rewards exceed 60% of the completers' fee revenue, or revenue is zero / missing", "test_tripwire.py: test_tripwire_refuses_when_rewards_exceed_60pct_of_fee_revenue, test_tripwire_refuses_on_zero_or_null_revenue"],
+  ["Pool cap $1,500", "allocation in completion order, never above the cap", "test_ops.py: Allocation.test_cap_sends_the_rest_to_the_waiting_list · test_tripwire.py: test_tripwire_refuses_on_cap_breach"],
+  ["Double-run byte-match", "two independent exports must produce an identical finance.csv before any credit (PAUSE otherwise)", "payout.py · test_payout_path.py"],
+];
+
+function OwnerPnlPanel({ p, history }: { p: OwnerPnl; history: LotRewards["history"] }) {
+  const [open, setOpen] = React.useState(false);
+  const row = (label: string, value: React.ReactNode, note?: string, tone?: string) => (
+    <div className="flex items-baseline justify-between gap-4 border-b border-line/60 py-1.5 text-[13px]">
+      <span className="text-fg-2">{label}{note && <span className="ml-2 text-[11px] text-fg-3">{note}</span>}</span>
+      <span className={`k-num font-medium ${tone === "red" ? "text-down" : tone === "amber" ? "text-warn" : ""}`}>{value}</span>
+    </div>
+  );
+  return (
+    <Card className="mt-4 px-5 py-5 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-[14px] font-semibold">Owner P&amp;L · day {p.day}/{p.endDay}</div>
+        <div className="flex gap-2 text-[11px] text-fg-3"><span>■ measured</span><span>■ calculated</span><span>■ modelled</span></div>
+      </div>
+      <div className="mt-3">
+        {row("Fee revenue from enrolled clients", usd(p.feeRevenueUsd), `commission ${usd(p.commissionUsd)} measured + spread markup ${usd(p.markupUsd)} calculated`)}
+        {row("of which from completers so far", usd(p.feeRevenueCompletersUsd), "measured + calculated, qualifying trades")}
+        {row("Rewards earned so far (unpaid)", <>{usd(p.rewardsEarnedUsd)} <span className="text-fg-3">/ pool cap {usd(p.poolCapUsd)}</span></>, `calculated${p.perClientFeeCap ? `, per-client cap applied (${p.rewardsCappedRows} capped)` : ""}`)}
+        {row("Projected rewards at cycle end", usd(p.projectedRewardsUsd), "modelled: current pace to day 21")}
+        {row("Net to owner so far", usd(p.netUsd), "fee revenue − rewards earned")}
+        {row("Cover (revenue ÷ rewards)", cover(p.cover), "amber < 2.0× · red < 1.67×", p.coverTone)}
+        {row("Projected cover (revenue to date ÷ projected rewards)", cover(p.projectedCover), "modelled", p.projectedCoverTone)}
+      </div>
+      {(p.projectedCoverTone === "amber" || p.projectedCoverTone === "red") && (
+        <p className={`mt-3 text-[12.5px] ${p.projectedCoverTone === "red" ? "text-down" : "text-warn"}`}>Projected cover low — payout will be limited by the tripwire and per-client cap; no action needed, nothing can be overpaid.</p>
+      )}
+      <p className="mt-3 text-[11.5px] text-fg-3">Trading P&amp;L of the book is not part of programme economics.</p>
+      {history.length > 0 && (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-[12.5px]">
+            <thead className="text-left text-[11px] uppercase tracking-wide text-fg-3"><tr><th className="py-1 pr-3">Cycle</th><th className="py-1 pr-3 text-right">Fee revenue</th><th className="py-1 pr-3 text-right">Rewards paid</th><th className="py-1 pr-3 text-right">Net</th><th className="py-1 pr-3 text-right">Cover</th><th className="py-1 text-right">Completers</th></tr></thead>
+            <tbody>
+              {history.map((h) => (
+                <tr key={h.n} className="border-t border-line/60"><td className="py-1 pr-3 font-mono">#{h.n}</td><td className="k-num py-1 pr-3 text-right">{usd(h.revenueFeeUsd)}</td><td className="k-num py-1 pr-3 text-right">{usd(h.paidUsd)}</td><td className="k-num py-1 pr-3 text-right">{h.revenueFeeUsd === null ? "—" : usd(h.revenueFeeUsd - h.paidUsd)}</td><td className="k-num py-1 pr-3 text-right">{cover(h.realisedCover)}</td><td className="k-num py-1 text-right">{int(h.completers)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <button type="button" onClick={() => setOpen((o) => !o)} className="mt-4 flex items-center gap-1 text-[12.5px] text-fg-2 hover:text-fg">
+        <ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} /> How the owner makes money
+      </button>
+      {open && (
+        <div className="mt-3 text-[12.5px] text-fg-2">
+          <p>
+            A tier reward is set at roughly a quarter of the fee revenue the qualifying lots behind it generate: <span className="font-mono">reward ≈ qualifying lots × (revenue per lot ÷ 4)</span>. Calibration: $13.10 fee revenue per qualifying lot (measured commission + calculated markup), $28.66 on the full-spread basis. The table is modelled on those averages.
+          </p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-[12px]">
+              <thead className="text-left text-[11px] uppercase tracking-wide text-fg-3"><tr><th className="py-1 pr-3">Tier</th><th className="py-1 pr-3">Client closes</th><th className="py-1 pr-3 text-right">Owner earns (fee basis)</th><th className="py-1 pr-3 text-right">Owner earns (full-spread)</th><th className="py-1 pr-3 text-right">Owner pays</th><th className="py-1 pr-3 text-right">Net (fee)</th><th className="py-1 text-right">Net (full-spread)</th></tr></thead>
+              <tbody>
+                {ECON_TIERS.map((t) => (
+                  <tr key={t.tier} className="border-t border-line/60"><td className="py-1 pr-3">{t.tier}</td><td className="py-1 pr-3">{t.lots} lots</td><td className="k-num py-1 pr-3 text-right">{usd(t.fee, 0)}</td><td className="k-num py-1 pr-3 text-right">{usd(t.full, 0)}</td><td className="k-num py-1 pr-3 text-right">{usd(t.pays, 0)}</td><td className="k-num py-1 pr-3 text-right">{usd(t.fee - t.pays, 0)}</td><td className="k-num py-1 text-right">{usd(t.full - t.pays, 0)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ol className="mt-3 list-decimal space-y-1 pl-5">
+            {GUARDS.map(([name, what, test]) => (
+              <li key={name}><b>{name}</b> — {what}. <span className="font-mono text-[11px] text-fg-3">{test}</span></li>
+            ))}
+          </ol>
+          <p className="mt-3">What the programme does not protect: the trading book's directional P&amp;L — see the dealing-desk watch below.</p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ExposureWatch({ rows }: { rows: ExposureRow[] }) {
+  return (
+    <Card className="mt-4 px-5 py-5 sm:px-6">
+      <div className="text-[14px] font-semibold">Dealing-desk watch <span className="text-[12px] font-normal text-fg-3">(not a campaign rule)</span></div>
+      <p className="mt-1 text-[12.5px] text-fg-2">Enrolled clients with net closed P&amp;L above $500 and at least 20 raw lots in the window (measured, from closed deals). Consider A-booking or hedging these accounts. Flags never affect rewards.</p>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-[12.5px] text-fg-3">No account flagged.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-[12.5px]">
+            <thead className="text-left text-[11px] uppercase tracking-wide text-fg-3"><tr><th className="py-1 pr-3">Client</th><th className="py-1 pr-3">Tier</th><th className="py-1 pr-3 text-right">Qualifying lots</th><th className="py-1 pr-3 text-right">Raw lots</th><th className="py-1 pr-3 text-right">Net P&amp;L (window)</th><th className="py-1 pr-3 text-right">Fee revenue</th><th className="py-1 text-right">Days active</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.userId} className="border-t border-line/60"><td className="py-1 pr-3 font-mono">#{r.userId}</td><td className="py-1 pr-3">{r.tier}</td><td className="k-num py-1 pr-3 text-right">{r.qualifyingLots.toFixed(2)}</td><td className="k-num py-1 pr-3 text-right">{r.rawLots.toFixed(2)}</td><td className="k-num py-1 pr-3 text-right text-down">{usd(r.netPnlUsd)}</td><td className="k-num py-1 pr-3 text-right">{usd(r.feeRevenueUsd)}</td><td className="k-num py-1 text-right">{r.daysActive}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 export function LiveLotRewards() {
   const perms = usePerms();
@@ -250,6 +379,9 @@ export function LiveLotRewards() {
               delay={0.12}
             />
           </div>
+
+          {st.ownerPnl && <OwnerPnlPanel p={st.ownerPnl} history={d.history} />}
+          <ExposureWatch rows={st.exposureWatch ?? []} />
 
           <Card className="mt-4 px-4 py-5 sm:px-6">
             <div className="mb-3 text-[14px] font-semibold">Cycle history</div>

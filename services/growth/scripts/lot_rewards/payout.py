@@ -33,7 +33,7 @@ import config  # noqa: E402
 from ops_common import Ops, end_date, growth_banner, sh, start_date, today_server, wallet_credit, wallet_lookup  # noqa: E402
 
 UTC = timezone.utc
-FIELDS = ["user_id", "tier", "tier_reached", "reward_usd", "completed_at", "allocation", "cumulative_usd", "idempotency_key", "status", "http", "detail", "posted_at", "rules_version"]
+FIELDS = ["user_id", "tier", "tier_reached", "reward_usd", "capped", "capped_from", "fee_revenue_usd", "completed_at", "allocation", "cumulative_usd", "idempotency_key", "status", "http", "detail", "posted_at", "rules_version"]
 
 
 # ------------------------------------------------------------------------------------------------ pure
@@ -53,6 +53,24 @@ def allocate(rows: list[dict], cap: D) -> tuple[list[dict], list[dict]]:
             closed = True
             waiting.append({**r, "allocation": "waiting_list", "cumulative_usd": f"{total:.2f}"})
     return paid, waiting
+
+
+def apply_fee_cap(rows: list[dict], share: D, enabled: bool) -> list[dict]:
+    """The per-client fee cap (published term from cycle 2): reward = min(tier reward, share x the client's own
+    qualifying-trade fee revenue). Every row gets fee_revenue_usd, capped (y/n) and capped_from (the tier reward);
+    with `enabled` False (cycle 1) nothing moves. Runs before the pool allocation; the aggregate tripwire and the
+    pool cap stay the outer guards."""
+    out = []
+    for r in rows:
+        fee = D((r.get("revenue_fee_usd") or "0").strip() or "0")
+        reward = D(r["reward_usd"])
+        row = {**r, "fee_revenue_usd": f"{fee:.2f}", "capped": "n", "capped_from": ""}
+        if enabled and reward > 0:
+            cap = (fee * share).quantize(D("0.01"))
+            if reward > cap:
+                row.update(reward_usd=f"{cap:.2f}", capped="y", capped_from=f"{reward:.2f}")
+        out.append(row)
+    return out
 
 
 def fee_revenue(rows: list[dict]) -> D | None:
@@ -113,7 +131,8 @@ def post_credits(ops: Ops, paid: list[dict], cap: D, execute: bool, note: str, k
     for r in paid:
         amt = D(r["reward_usd"]).quantize(D("0.01"))
         key = key_fn(r["user_id"])
-        row = {"user_id": r["user_id"], "tier": r.get("tier", ""), "tier_reached": r.get("tier_reached", ""), "reward_usd": f"{amt:.2f}", "completed_at": r.get("last_qualifying_close", ""), "allocation": "paid", "cumulative_usd": r.get("cumulative_usd", ""), "idempotency_key": key, "status": "", "http": "", "detail": "", "posted_at": "", "rules_version": r.get("rules_version", "")}
+        row = {"user_id": r["user_id"], "tier": r.get("tier", ""), "tier_reached": r.get("tier_reached", ""), "reward_usd": f"{amt:.2f}", "capped": r.get("capped", "n"), "capped_from": r.get("capped_from", ""), "fee_revenue_usd": r.get("fee_revenue_usd", ""), "completed_at": r.get("last_qualifying_close", ""), "allocation": "paid", "cumulative_usd": r.get("cumulative_usd", ""), "idempotency_key": key, "status": "", "http": "", "detail": "", "posted_at": "", "rules_version": r.get("rules_version", "")}
+        credit_note = note + (f" - capped at {D(str(config.PER_CLIENT_FEE_CAP_SHARE)) * 100:.0f}% of your qualifying-trade fees (tier reward ${r.get('capped_from')})" if r.get("capped") == "y" else "")
         if posted + amt > cap:  # the code-level ceiling, independent of allocate()
             row.update(status="over_cap_not_posted")
             results.append(row)
@@ -130,7 +149,7 @@ def post_credits(ops: Ops, paid: list[dict], cap: D, execute: bool, note: str, k
             results.append(row)
             posted += amt
             continue
-        st, res = wallet_credit(int(r["user_id"]), f"{amt:.2f}", key, note)
+        st, res = wallet_credit(int(r["user_id"]), f"{amt:.2f}", key, credit_note)
         row["http"] = str(st)
         if 200 <= st < 300 and res.get("replayed"):
             row.update(status="already_booked", detail=f"replayed txn {res.get('txn_id')} at {res.get('created_at')}")
@@ -195,7 +214,10 @@ def main(argv=None):
         ops.set_pause("payout: the two finance.csv runs differ")
         ops.log(f"PAYOUT STOPPED: finance.csv mismatch between {run_a.name} and {run_b.name}; PAUSE written")
         sys.exit(2)
-    rows = finance_rows(run_a)
+    rows = apply_fee_cap(finance_rows(run_a), D(str(config.PER_CLIENT_FEE_CAP_SHARE)), config.PER_CLIENT_FEE_CAP)
+    capped_n = sum(1 for r in rows if r["capped"] == "y")
+    if config.PER_CLIENT_FEE_CAP:
+        ops.log(f"per-client fee cap ({D(str(config.PER_CLIENT_FEE_CAP_SHARE)) * 100:.0f}% of own qualifying-trade fees): {capped_n} of {len(rows)} reward(s) capped")
     # 2. allocation by completion time up to the cap
     paid, waiting = allocate(rows, cap)
     write_rows(ops.cdir / "waiting_list.csv", waiting, ["user_id", "tier", "tier_reached", "reward_usd", "last_qualifying_close", "allocation", "cumulative_usd"])
@@ -203,7 +225,7 @@ def main(argv=None):
     planned = sum(D(r["reward_usd"]) for r in paid)
     fee = fee_revenue(rows)
     ok, why, numbers = tripwire(planned, fee, cap, D(str(config.TRIPWIRE_MAX_REWARD_SHARE)))
-    numbers.update({"date": stamp, "result": "pass" if ok else "refused", "reason": why, "completers": len(rows), "paid_rows": len(paid), "waiting": len(waiting)})
+    numbers.update({"date": stamp, "result": "pass" if ok else "refused", "reason": why, "completers": len(rows), "paid_rows": len(paid), "waiting": len(waiting), "fee_capped_rows": capped_n, "per_client_fee_cap": config.PER_CLIENT_FEE_CAP})
     (ops.cdir / "tripwire.json").write_text(json.dumps(numbers, indent=2) + "\n", encoding="utf-8")
     # finance.csv of the cycle, with the realised cover recorded on every row
     fin_fields = list(rows[0].keys()) if rows else ["user_id"]
@@ -223,11 +245,12 @@ def main(argv=None):
     write_rows(out, results, FIELDS)
     booked = [r for r in results if r["status"] in ("booked", "already_booked")]
     total = sum(D(r["reward_usd"]) for r in booked)
-    summary = {"date": stamp, "execute": a.execute, "completers": len(rows), "paid_rows": len(paid), "waiting": len(waiting), "booked": len(booked), "total_booked_usd": f"{total:.2f}", "pool_cap_usd": f"{cap:.2f}", "fee_revenue_usd": numbers["fee_revenue_usd"], "realised_cover": numbers["realised_cover"], "tripwire": numbers["result"], "failed": [r["user_id"] for r in results if r["status"] == "failed"], "out": str(out), "run_a": run_a.name, "run_b": run_b.name}
+    summary = {"date": stamp, "execute": a.execute, "completers": len(rows), "paid_rows": len(paid), "waiting": len(waiting), "booked": len(booked), "total_booked_usd": f"{total:.2f}", "pool_cap_usd": f"{cap:.2f}", "fee_revenue_usd": numbers["fee_revenue_usd"], "realised_cover": numbers["realised_cover"], "tripwire": numbers["result"], "fee_capped_rows": capped_n, "failed": [r["user_id"] for r in results if r["status"] == "failed"], "out": str(out), "run_a": run_a.name, "run_b": run_b.name}
     print(json.dumps(summary, indent=2))
     ops.log(f"payout {'EXECUTED' if a.execute else 'dry-run'}: completers {len(rows)}, paid {len(paid)}, waiting {len(waiting)}, booked {len(booked)} = ${total:.2f} of ${cap:.2f}; fee revenue {numbers['fee_revenue_usd']}, realised cover {numbers['realised_cover'] or 'n/a'}")
     if a.execute and booked:
-        st, res = growth_banner({"kind": "banner", "layout": "card", "title": "Lot Rewards — results", "body": f"Cycle {config.CYCLE_N} is complete: {len(booked)} client{'s' if len(booked) != 1 else ''} received a Lot Rewards credit, ${total:.0f} in total. Thank you for trading with Ezymex.", "ctaLabel": "The rules", "ctaUrl": f"/updates/{config.CLIENT_AREA_POST_ID}" if config.CLIENT_AREA_POST_ID else config.PUBLIC_RULES_URL, "imageUrl": None, "tone": "up", "placement": "dashboard", "countries": [], "kyc": ["verified"], "accountTypes": [], "newUsersDays": None, "priority": 10, "dismissible": True, "active": True, "endsAt": None})
+        capped_booked = sum(1 for r in booked if r.get("capped") == "y")
+        st, res = growth_banner({"kind": "banner", "layout": "card", "title": "Lot Rewards — results", "body": f"Cycle {config.CYCLE_N} is complete: {len(booked)} client{'s' if len(booked) != 1 else ''} received a Lot Rewards credit, ${total:.0f} in total{f' ({capped_booked} capped at {D(str(config.PER_CLIENT_FEE_CAP_SHARE)) * 100:.0f}% of own trading fees, as published)' if capped_booked else ''}. Thank you for trading with Ezymex.", "ctaLabel": "The rules", "ctaUrl": f"/updates/{config.CLIENT_AREA_POST_ID}" if config.CLIENT_AREA_POST_ID else config.PUBLIC_RULES_URL, "imageUrl": None, "tone": "up", "placement": "dashboard", "countries": [], "kyc": ["verified"], "accountTypes": [], "newUsersDays": None, "priority": 10, "dismissible": True, "active": True, "endsAt": None})
         ops.log(f"results banner: {st}")
     if any(r["status"] == "failed" for r in results):
         sys.exit(3)

@@ -68,6 +68,40 @@ Before any credit: refuse when rewards > `TRIPWIRE_MAX_REWARD_SHARE` (0.6) × th
 is zero / missing. Refusal = PAUSE with both numbers in the log and `tripwire.json`; the realised cover is written
 to the cycle's `finance.csv`, `results.md` and the admin status.
 
+## How the owner makes money (programme economics)
+
+The formula: a tier reward is set at roughly a quarter of the fee revenue the qualifying lots behind it generate -
+**reward ≈ qualifying lots × (revenue per lot ÷ 4)** (calibration: $13.10 fee revenue per qualifying lot measured
++ calculated; $28.66 on the full-spread basis). Per tier, modelled on those averages:
+
+| Tier | Client closes | Owner earns, fee basis (measured commission + calculated markup) | Owner earns, full-spread basis (calculated) | Owner pays | Net, fee basis | Net, full-spread |
+|---|---|---|---|---|---|---|
+| 1 | 2 lots | $26 | $57 | $14 | $12 | $43 |
+| 2 | 15 lots | $197 | $430 | $107 | $90 | $323 |
+| 3 | 40 lots | $524 | $1,146 | $287 | $237 | $859 |
+| 4 | 100 lots | $1,310 | $2,866 | $717 | $593 | $2,149 |
+
+The four guards at payout, in order, each with the test that proves it:
+1. **Per-client 50% fee cap** (cycle 2+, published term terms-v3): `reward = min(tier reward, 0.5 × the client's
+   own qualifying-trade fees)` — `tests/test_profit.py::FeeCap.test_cap_math_and_flags`,
+   `test_cycle_1_is_unaffected`, `test_published_from_cycle_2_as_terms_v3`.
+2. **Aggregate tripwire 60%**: nothing is posted when rewards > 60% of the completers' fee revenue, or revenue is
+   zero / missing — `tests/test_tripwire.py::test_tripwire_refuses_when_rewards_exceed_60pct_of_fee_revenue`,
+   `test_tripwire_refuses_on_zero_or_null_revenue`.
+3. **Pool cap $1,500**: allocation in completion order, never above the cap —
+   `tests/test_ops.py::Allocation.test_cap_sends_the_rest_to_the_waiting_list`,
+   `tests/test_tripwire.py::test_tripwire_refuses_on_cap_breach`.
+4. **Double-run byte-match**: two independent exports must produce an identical finance.csv before any credit —
+   `payout.py` (PAUSE on mismatch), `tests/test_payout_path.py`.
+
+Visible every day on the admin card (Owner P&L: fee revenue measured + calculated, rewards earned, projected
+rewards modelled from the current pace, net, cover with amber < 2.0× and red < 1.67×) and in the cycle history after
+a close — `tests/test_profit.py::OwnerPnl`. **What the programme does not protect:** the trading book's
+directional P&L — a high-volume client who is a net winner against the B-book. That is risk management, not
+campaign design: the exposure watch (`exposure_watch.csv`, the "Dealing-desk watch" section on the card; flag =
+net closed P&L > $500 and ≥ 20 raw lots) lists them for A-booking or hedging and never changes a reward
+(`tests/test_profit.py::ExposureWatch`). Trading P&L of the book is not part of programme economics.
+
 ## PAUSE
 
 `<ops>/PAUSE` (first token: when, then why) stops everything; the status reports `paused` + reason and the admin

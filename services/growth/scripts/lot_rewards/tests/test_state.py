@@ -142,7 +142,7 @@ class OpsFolder(unittest.TestCase):
             ops = Ops(pathlib.Path(d))
             fin = [{"user_id": "1", "reward_usd": "14.00", "last_qualifying_close": "2026-12-03T10:00:00+00:00"}, {"user_id": "2", "reward_usd": "107.00", "last_qualifying_close": "2026-12-05T10:00:00+00:00"}]
             b = status_body(ops, 9, 34, 9, fin, None, "running", None)
-            self.assertEqual(b["cycle"], {"n": 1, "start": "2026-11-29T00:00:00+03:00", "end": "2026-12-19T23:59:59+03:00", "rulesVersion": "cycle-1-rules-v1", "allowEarlyClose": False})
+            self.assertEqual(b["cycle"], {"n": 1, "start": "2026-11-29T00:00:00+03:00", "end": "2026-12-19T23:59:59+03:00", "rulesVersion": "cycle-1-rules-v1", "allowEarlyClose": False, "perClientFeeCap": False})
             self.assertEqual((b["status"]["day"], b["status"]["enrolled"], b["status"]["active"], b["status"]["completers"]), (9, 34, 9, 2))
             self.assertEqual((b["status"]["poolUsed"], b["status"]["poolCap"]), (121.0, 1500.0))
             self.assertEqual((b["status"]["nextPayout"], b["status"]["nextCycleStart"]), ("2026-12-20", "2026-12-20"))
@@ -165,10 +165,11 @@ class RulesText(unittest.TestCase):
 
     def test_terms_versions_are_labelled_and_the_cycle_2_wording_differs(self):
         self.assertEqual(terms_version(Cycle.default()), "terms-v1")
-        self.assertEqual(terms_version(next_cycle(Cycle.default())), "terms-v2")
-        self.assertEqual(terms_version(next_cycle(next_cycle(Cycle.default()))), "terms-v2", "cycle 3 has the same wording as cycle 2")
-        self.assertNotEqual(terms_hash(False), terms_hash(True))
-        self.assertEqual(sorted(config.TERMS_VERSIONS.values()), ["terms-v1", "terms-v2"], "a wording change needs a new label in config.TERMS_VERSIONS")
+        self.assertEqual(terms_version(next_cycle(Cycle.default())), "terms-v3", "cycle 2: early-termination clause + per-client fee cap")
+        self.assertEqual(terms_version(next_cycle(next_cycle(Cycle.default()))), "terms-v3", "cycle 3 has the same wording as cycle 2")
+        self.assertEqual(terms_version(Cycle(**{**next_cycle(Cycle.default()).to_json(), "perClientFeeCap": False})), "terms-v2", "the clause alone is terms-v2")
+        self.assertEqual(len({terms_hash(False), terms_hash(True), terms_hash(True, True)}), 3)
+        self.assertEqual(sorted(config.TERMS_VERSIONS.values()), ["terms-v1", "terms-v2", "terms-v3"], "a wording change needs a new label in config.TERMS_VERSIONS")
 
     def test_cycle_2_text_has_the_clause_and_its_own_dates(self):
         t = rules_md(next_cycle(Cycle.default()), published=date(2026, 12, 20))
@@ -176,7 +177,7 @@ class RulesText(unittest.TestCase):
         self.assertIn(f"**Campaign period.** 20 December 2026, 00:00:00 to 9 January 2027, 23:59:59, server time (GMT+3). {EARLY_CLOSE_CLAUSE}\n", t)
         self.assertIn("in-app notices at day 10 (29 December) and day 17 (5 January)", t)
         self.assertIn("on 10 January (the day after the window ends)", t)
-        self.assertIn("Rules version `cycle-1-rules-v1` · config hash `d589602c8b69` · terms `terms-v2` · cycle 2 terms published 2026-12-20.", t)
+        self.assertIn("Rules version `cycle-1-rules-v1` · config hash `d589602c8b69` · terms `terms-v3` · cycle 2 terms published 2026-12-20.", t)
         # the qualifying rules themselves are the same text
         for s in ("**Minimum hold time.** 30 minutes", "| 4 | 100 | 15 | 3 | $717 |", "**Reward pool.** $1,500 in total."):
             self.assertIn(s, t)

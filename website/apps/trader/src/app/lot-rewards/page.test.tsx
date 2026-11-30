@@ -32,7 +32,7 @@ describe('/lot-rewards', () => {
     expect(screen.getByText(/Ezymex may end a cycle early by notice in the Client Area; tiers reached before the end time are paid in full; nothing counts after it\./)).toBeInTheDocument();
     expect(screen.getAllByText(/20 December 2026, 00:00:00 to 9 January 2027, 23:59:59/).length).toBeGreaterThan(0);
     expect(screen.getByText('Reach a tier by 9 January')).toBeInTheDocument();
-    expect(screen.getByTestId('rules-version')).toHaveTextContent('Rules cycle-1-rules-v1 · config d589602c8b69 · terms terms-v2 · cycle 2');
+    expect(screen.getByTestId('rules-version')).toHaveTextContent('Rules cycle-1-rules-v1 · config d589602c8b69 · terms terms-v3 · cycle 2');
     expect(screen.getByText('$717', { selector: 'td' })).toBeInTheDocument();
   });
 

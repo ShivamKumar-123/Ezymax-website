@@ -84,6 +84,7 @@ class Cycle:
     end: str = "2026-12-19T23:59:59+03:00"
     rulesVersion: str = "cycle-1-rules-v1"
     allowEarlyClose: bool = False
+    perClientFeeCap: bool = False  # from cycle 2: reward <= 50% of the client's own qualifying-trade fees (published term)
     postId: int | None = 3  # the rules post in the Client Area: its content is replaced on every roll
     bannerId: int | None = 4  # the dashboard banner: its dates and text follow the cycle
     dir: str = ""  # ops sub-folder; "" = the ops root (cycle 1 keeps its files where they are)
@@ -113,7 +114,7 @@ class Cycle:
         return self.end_day() + timedelta(days=1)
 
     def api_cycle(self) -> dict:
-        return {"n": self.n, "start": self.start, "end": self.end, "rulesVersion": self.rulesVersion, "allowEarlyClose": self.allowEarlyClose}
+        return {"n": self.n, "start": self.start, "end": self.end, "rulesVersion": self.rulesVersion, "allowEarlyClose": self.allowEarlyClose, "perClientFeeCap": self.perClientFeeCap}
 
 
 def next_cycle(prev: Cycle, start_day: date | None = None) -> Cycle:
@@ -123,7 +124,7 @@ def next_cycle(prev: Cycle, start_day: date | None = None) -> Cycle:
     s = start_day or (prev.end_day() + timedelta(days=1))
     e = s + timedelta(days=CYCLE_DAYS - 1)
     n = prev.n + 1
-    return Cycle(n=n, start=server_iso(s), end=server_iso(e, "23:59:59"), rulesVersion=config.RULES_VERSION, allowEarlyClose=True, postId=prev.postId, bannerId=prev.bannerId, dir=f"cycles/{n}")
+    return Cycle(n=n, start=server_iso(s), end=server_iso(e, "23:59:59"), rulesVersion=config.RULES_VERSION, allowEarlyClose=True, perClientFeeCap=True, postId=prev.postId, bannerId=prev.bannerId, dir=f"cycles/{n}")
 
 
 def frozen_end(cycle: Cycle, closed_now_at: str) -> Cycle:

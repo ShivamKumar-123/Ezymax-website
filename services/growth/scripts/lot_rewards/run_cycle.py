@@ -81,7 +81,7 @@ def psql(url_env: str, sql: str, out: pathlib.Path) -> None:
 
 SQL_DEALS = """
 select d.id as deal_id, d.login, a.user_id, a.group_code, a.cent, d.symbol, d.position_side as side,
-       d.volume, d.open_time, d.time as close_time, d.commission, d.position_ticket,
+       d.volume, d.open_time, d.time as close_time, d.commission, d.profit, d.swap, d.position_ticket,
        case when d.option is null then 'cfd' else 'option' end as instrument
 from deals d join accounts a on a.login = d.login
 where a.kind = 'live' and d.entry in ('out','out_by') and not d.reversed and not d.price_correction
@@ -161,6 +161,7 @@ def load_data(data: pathlib.Path, snapshots: pathlib.Path | None = None):
     deals, unknown = [], defaultdict(D)
     comm = {}
     group = {}
+    profit = {}  # deal_id -> the book's closed P&L (exposure watch only)
     for r in csv.DictReader(open(data / "deals.raw.csv", encoding="utf-8")):
         if r["group_code"] in config.EXCLUDED_GROUPS:
             continue
@@ -174,6 +175,7 @@ def load_data(data: pathlib.Path, snapshots: pathlib.Path | None = None):
         d = Deal(int(r["deal_id"]), int(r["login"]), int(r["user_id"]), r["symbol"], asset_class, r["side"], vol, ts(r["open_time"]), ts(r["close_time"]), r.get("instrument") or "cfd", int(r["position_ticket"]) if r.get("position_ticket") else None)
         deals.append(d)
         comm[d.deal_id] = D(r.get("commission") or 0)
+        profit[d.deal_id] = D(r.get("profit") or 0)  # the book's closed P&L of the deal: exposure watch only, never revenue
         group[d.deal_id] = r["group_code"]
     deposits = defaultdict(list)
     for r in csv.DictReader(open(data / "deposits.csv", encoding="utf-8")):
@@ -203,7 +205,7 @@ def load_data(data: pathlib.Path, snapshots: pathlib.Path | None = None):
         markups = defaultdict(dict)
         for r in csv.DictReader(open(mk_path, encoding="utf-8")):
             markups[r["group_code"]][r["symbol"]] = int(r["markup_points"])
-    return inst, deals, comm, group, deposits, balances, markups, unknown, snaps
+    return inst, deals, comm, group, deposits, balances, markups, unknown, snaps, profit
 
 
 def deposits_at(deposits, user_id: int, when: datetime) -> D:
@@ -211,7 +213,8 @@ def deposits_at(deposits, user_id: int, when: datetime) -> D:
 
 
 # ------------------------------------------------------------------------------------------------------ the cycle
-def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict[int, tuple[datetime, D | None]], now: datetime, basis: str, equity_floor: bool = True, open_anytime: bool = False, snapshots=None):
+def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict[int, tuple[datetime, D | None]], now: datetime, basis: str, equity_floor: bool = True, open_anytime: bool = False, snapshots=None, profit: dict | None = None):
+    profit = profit or {}
     """optins: user_id -> (opted_in_at, deposit override or None). Returns (client rows, deal rows, unknown-quote list)."""
     by_user = defaultdict(list)
     for d in deals:
@@ -234,6 +237,7 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
         total, trades, syms, revenue_fee, revenue_full = D("0"), 0, set(), D("0"), D("0")
         total_h, trades_h, syms_h = D("0"), 0, set()  # tiers 1-2: hedged deals count
         counted_days = set()
+        raw_all, pnl_all, fee_all, comm_all, markup_all, comm_q, markup_q, active_days = D("0"), D("0"), D("0"), D("0"), D("0"), D("0"), D("0"), set()
         for d in sorted(mine, key=lambda x: (x.close_time, x.deal_id)):
             ctx = Context(ws, we, hedged=is_hedged(d, mine), paused_days=paused, open_anytime=open_anytime)
             fails = failing_rules(d, tier, ctx)
@@ -244,7 +248,15 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
             rev = deal_revenue(i, group[d.deal_id], d.volume, comm[d.deal_id], markups) if i else None
             if i and i.quote_ccy not in config.FX_USD:
                 no_rate.add(i.quote_ccy)
-            deal_rows.append({"deal_id": d.deal_id, "user_id": uid, "login": d.login, "symbol": d.symbol, "side": d.side, "open_time": d.open_time.isoformat(), "close_time": d.close_time.isoformat(), "hold_seconds": hold_seconds(d), "raw_lots": f"{d.volume:.4f}", "weight": f"{w:.2f}", "qualifying_lots": f"{lots:.4f}", "qualifying_lots_t12": f"{lots_t12:.4f}", "exclusion_reason": reason or "", "fails": ";".join(fails), "rules_version": RULES, "revenue_fee_usd": f"{rev.fee:.4f}" if rev else "", "revenue_full_usd": f"{rev.full:.4f}" if rev else ""})
+            deal_rows.append({"deal_id": d.deal_id, "user_id": uid, "login": d.login, "symbol": d.symbol, "side": d.side, "open_time": d.open_time.isoformat(), "close_time": d.close_time.isoformat(), "hold_seconds": hold_seconds(d), "raw_lots": f"{d.volume:.4f}", "weight": f"{w:.2f}", "qualifying_lots": f"{lots:.4f}", "qualifying_lots_t12": f"{lots_t12:.4f}", "exclusion_reason": reason or "", "fails": ";".join(fails), "rules_version": RULES, "revenue_fee_usd": f"{rev.fee:.4f}" if rev else "", "revenue_full_usd": f"{rev.full:.4f}" if rev else "", "commission_usd": f"{rev.commission_usd:.4f}" if rev else "", "markup_usd": f"{rev.markup_usd:.4f}" if rev else "", "profit_usd": f"{profit.get(d.deal_id, D('0')):.2f}"})
+            if "window" not in fails:  # every executed deal inside the window, qualifying or not: the owner's revenue from this client, and the book's exposure to them
+                raw_all += d.volume
+                pnl_all += profit.get(d.deal_id, D("0"))
+                active_days.add(server_day(d.close_time))
+                if rev:
+                    fee_all += rev.fee
+                    comm_all += rev.commission_usd
+                    markup_all += rev.markup_usd
             if lots > 0:
                 total += lots
                 trades += 1
@@ -253,6 +265,8 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
                 if rev:
                     revenue_fee += rev.fee
                     revenue_full += rev.full
+                    comm_q += rev.commission_usd
+                    markup_q += rev.markup_usd
             if lots_t12 > 0:
                 total_h += lots_t12
                 trades_h += 1
@@ -270,6 +284,7 @@ def evaluate(deals, comm, group, inst, deposits, balances, markups, optins: dict
             "tier_reached": reached or "", "reward_usd": f"{rewards[reached]:.2f}" if reached else "0.00", "reward_basis": basis,
             "next_tier": nxt[0] if nxt else "", "lots_to_next_tier": f"{nxt[1]:.4f}" if nxt else "0", "days_elapsed": days_elapsed, "days_left": days_left,
             "revenue_fee_usd": f"{revenue_fee:.2f}", "revenue_full_usd": f"{revenue_full:.2f}", "config_hash": CONFIG_HASH, "rules_version": RULES,
+            "commission_usd": f"{comm_q:.2f}", "markup_usd": f"{markup_q:.2f}", "revenue_fee_all_usd": f"{fee_all:.2f}", "commission_all_usd": f"{comm_all:.2f}", "markup_all_usd": f"{markup_all:.2f}", "raw_lots": f"{raw_all:.4f}", "net_pnl_usd": f"{pnl_all:.2f}", "active_days": len(active_days),
         })
     return clients, deal_rows, sorted(no_rate)
 
@@ -317,10 +332,10 @@ def read_optins(path: pathlib.Path) -> dict[int, tuple[datetime, D | None]]:
 def cmd_run(a: argparse.Namespace) -> None:
     data, out = pathlib.Path(a.data), pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    inst, deals, comm, group, deposits, balances, markups, unknown, snaps = load_data(data, pathlib.Path(a.snapshots) if a.snapshots else None)
+    inst, deals, comm, group, deposits, balances, markups, unknown, snaps, profit = load_data(data, pathlib.Path(a.snapshots) if a.snapshots else None)
     now = ts(a.now) if a.now else datetime.now(UTC)
     optins = read_optins(pathlib.Path(a.optins))
-    clients, deal_rows, no_rate = evaluate(deals, comm, group, inst, deposits, balances, markups, optins, now, a.basis, equity_floor=not a.no_equity_floor, snapshots=snaps)
+    clients, deal_rows, no_rate = evaluate(deals, comm, group, inst, deposits, balances, markups, optins, now, a.basis, equity_floor=not a.no_equity_floor, snapshots=snaps, profit=profit)
     write_csv(out / "clients.csv", clients)
     write_csv(out / "deals.csv", deal_rows)
     pf = ["user_id", "tier_reached", "next_tier", "lots_to_next_tier", "days_left", "lots_per_day_needed", "qualifying_trades", "distinct_symbols", "rules_version"]
@@ -360,12 +375,12 @@ def cmd_calibrate(a: argparse.Namespace) -> None:
     meta = json.load(open(data / "export.json")) if (data / "export.json").exists() else {"window_start": a.window_start, "window_end": a.window_end}
     ws = ts(meta["window_start"] + "T00:00:00Z")
     now = ts(meta["window_end"] + "T23:59:59Z")
-    inst, deals, comm, group, deposits, balances, markups, unknown, snaps = load_data(data)
+    inst, deals, comm, group, deposits, balances, markups, unknown, snaps, profit = load_data(data)
     traders = sorted({d.user_id for d in deals})
     # the calibration's tier was lifetime deposits as of the window END (the design says so); --tier-asof optin is the rule
     optins = {u: (ws, deposits_at(deposits, u, now) if a.tier_asof == "end" else None) for u in traders}
     legacy = a.legacy
-    clients, deal_rows, no_rate = evaluate(deals, comm, group, inst, deposits, balances, markups, optins, now, a.basis, equity_floor=(not a.no_equity_floor and not legacy), open_anytime=legacy, snapshots=snaps)
+    clients, deal_rows, no_rate = evaluate(deals, comm, group, inst, deposits, balances, markups, optins, now, a.basis, equity_floor=(not a.no_equity_floor and not legacy), open_anytime=legacy, snapshots=snaps, profit=profit)
     tiered = [c for c in clients if c["tier"] != "below $100"]
     q = [D(c["qualifying_lots"]) for c in tiered]
     total = sum(q, D("0"))
