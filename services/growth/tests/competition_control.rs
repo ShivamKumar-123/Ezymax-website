@@ -272,7 +272,7 @@ async fn a_prize_image_is_public_only_while_a_prize_carries_it() {
     ];
     let (s, body) = v(e.staff(reqwest::Method::POST, "/v1/growth/admin/media", "marketing").header("content-type", "image/png").body(png).send().await.unwrap()).await;
     assert_eq!(s, 200, "{body}");
-    let id = body["id"].as_str().unwrap().to_string();
+    let id = body["media"]["id"].as_str().expect("the upload answers {media: {...}}").to_string();
 
     // nothing carries it yet: not public
     let r = e.http.get(format!("{}/public/competition/media/{id}", e.base)).send().await.unwrap();
