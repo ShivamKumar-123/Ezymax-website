@@ -35,7 +35,8 @@ export function PrizeCard({ p, top }: { p: CompetitionPrize; top: boolean }) {
             <div className="relative aspect-[4/3] w-full overflow-hidden bg-white/[0.03]">
               <Image src={p.image} alt={p.name} fill unoptimized loading="lazy" sizes="(min-width: 1024px) 23vw, (min-width: 640px) 46vw, 92vw" className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]" data-testid={`prize-image-${p.positionFrom}`} />
               <span aria-hidden className="absolute inset-0 bg-[linear-gradient(180deg,rgba(7,7,10,0.55)_0%,rgba(7,7,10,0)_42%,rgba(7,7,10,0.75)_100%)]" />
-              <span className={cn('t-pixel absolute left-4 top-3 text-[2.1rem] leading-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)] sm:text-[2.5rem]', top ? 'text-ember-grad' : 'text-fg')}>{p.positionLabel}</span>
+              {/* the label sits on a photograph: its own plate keeps it legible whatever the image is */}
+              <span className={cn('t-pixel absolute left-3 top-3 rounded-xl bg-ink/70 px-2.5 py-1 text-[1.7rem] leading-none backdrop-blur-sm sm:text-[2rem]', top ? 'text-ember-2' : 'text-fg')}>{p.positionLabel}</span>
             </div>
             <div className={cn('relative flex flex-1 flex-col justify-end', PAD, 'pt-4 sm:pt-4')}>
               <p className="text-[11px] uppercase tracking-[0.14em] text-fg-3">Prize</p>
