@@ -25,9 +25,10 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
 const CYCLE1 = ['29 November', '19 December', '19 Dec', '2026-11-29', '2026-12-19', 'cycle 1', 'Cycle 1'];
 // cycle 1's own payout day is 20 December (derived, the day after its window), so the cycle-2 START is checked as the kicker writes it
 const CYCLE2 = ['LIVE · 20 December', '9 January', '9 Jan', '2026-12-20', '2027-01-09', 'cycle 2', 'Cycle 2'];
-const WINDOW1 = ['1 December', '30 December', '2026-12-01', '2026-12-30', 'window 1', 'Window 1'];
+// the competition's dates live in the terms text alone; the window-2 markers are the ones that text writes
+const WINDOW1 = ['1 December', '30 December', '2026-12-01', '2026-12-30', 'window 1)', 'Window 1'];
 // window 1's own cash-alternative day is 31 December (derived, the day after its window), so the window-2 START is checked as the kicker writes it
-const WINDOW2 = ['LIVE · 31 December', '29 January', '2026-12-31', '2027-01-29', 'window 2', 'Window 2'];
+const WINDOW2 = ['29 January', '2026-12-31', '2027-01-29', 'window 2', 'Window 2'];
 
 /** A string leaks when it appears not preceded by a digit ("9 January" inside "29 January" is not a leak). */
 const leaks = (html: string, s: string) => new RegExp(`(^|[^0-9])${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(html);
@@ -56,13 +57,13 @@ describe('Lot Rewards + Trading Competition date guard', () => {
   it('with cycle 2 and window 2 live, every surface shows their dates and none of cycle 1 or window 1', async () => {
     const html = await surfaces(cycle2, window2);
     for (const s of [...CYCLE1, ...WINDOW1]) expect(leaks(html, s), `"${s}" leaked`).toBe(false);
-    for (const s of ['20 December 2026', '9 January 2027', 'Lot Rewards · Cycle 2', 'Reach a tier', '10 January 2027', 'LIVE · 31 December – 29 January 2027', 'window 2']) expect(html, s).toContain(s);
+    for (const s of ['20 December 2026', '9 January 2027', 'Lot Rewards · Cycle 2', 'Reach a tier', '10 January 2027', '31 December 2026, 00:00:00 to 29 January 2027', 'window 2']) expect(html, s).toContain(s);
   });
 
   it('with cycle 1 and window 1 live, every surface shows their dates and none of cycle 2 or window 2', async () => {
     const html = await surfaces(cycle1, window1);
     for (const s of [...CYCLE2, ...WINDOW2]) expect(leaks(html, s), `"${s}" leaked`).toBe(false);
-    for (const s of ['29 November 2026', '19 December 2026', 'Lot Rewards · Cycle 1', '20 December 2026', 'LIVE · 1 December – 30 December 2026', 'window 1']) expect(html, s).toContain(s);
+    for (const s of ['29 November 2026', '19 December 2026', 'Lot Rewards · Cycle 1', '20 December 2026', '1 December 2026, 00:00:00 to 30 December 2026', 'window 1']) expect(html, s).toContain(s);
     // "20 December 2026" above is the payout day of cycle 1 (the day after the window) - a derived date, not a literal
   });
 

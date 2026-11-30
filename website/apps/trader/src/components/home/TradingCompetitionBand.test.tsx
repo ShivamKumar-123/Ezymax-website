@@ -42,11 +42,8 @@ describe('TradingCompetitionBand', () => {
     expect(screen.getByText('Join the competition').closest('a')).toHaveAttribute('href', expect.stringContaining('register'));
   });
 
-  it('links Terms & Conditions to the rules page and shows the eligibility line', () => {
+  it('links Terms & Conditions to the terms page', () => {
     render(<TradingCompetitionBandView status={w1} />);
-    const tc = screen.getByText('Terms & Conditions');
-    expect(tc.closest('a')).toHaveAttribute('href', '/trading-competition/rules');
-    expect(screen.getByTestId('competition-terms-line')).toHaveTextContent('* Terms & Conditions apply. Only the first-time deposit counts for the competition.');
     expect(screen.getByTestId('competition-terms-line')).toHaveTextContent('* Terms & Conditions apply. Only the first-time deposit counts for the competition.');
     expect(screen.getByText('Terms & Conditions').closest('a')).toHaveAttribute('href', '/trading-competition/terms');
     expect(screen.getByText(/Risk warning:/)).toBeInTheDocument();
