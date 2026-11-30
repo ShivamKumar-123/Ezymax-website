@@ -83,6 +83,53 @@ export function isLotRewardsOpen(s: LotRewardsPublic | null): boolean {
 
 export const CLOSED_MESSAGE = 'Lot Rewards is currently closed — the next cycle will be announced here.';
 
+/* ── the ladder: from the published rules text, never typed into the site ── */
+
+export type LadderTier = {
+  tier: number;
+  /** qualifying lots */
+  lots: number;
+  /** minimum qualifying trades */
+  trades: number;
+  /** minimum different symbols, as published ("1 (any symbol)") */
+  symbols: string;
+  /** minimum different symbols as a number */
+  symbolsMin: number;
+  /** wallet credit, USD */
+  reward: number;
+};
+
+/**
+ * The reward ladder, read from the one pipe table in the rules markdown the runner publishes
+ * (`| Tier | Qualifying lots | Qualifying trades (minimum) | Different symbols (minimum) | Reward |`). Null unless
+ * the table has four well-formed rows: the cards show a skeleton rather than a number the site made up.
+ */
+export function parseLadder(md: string | null | undefined): LadderTier[] | null {
+  if (!md) return null;
+  const rows = md
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((l) => /^\|\s*\d+\s*\|/.test(l))
+    .map((l) => l.replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
+  const tiers: LadderTier[] = [];
+  for (const r of rows) {
+    if (r.length < 5) continue;
+    const tier = Number(r[0]);
+    const lots = Number(r[1]);
+    const trades = Number(r[2]);
+    const symbolsMin = Number(/^\d+/.exec(r[3])?.[0]);
+    const reward = Number(r[4].replace(/[$,\s]/g, ''));
+    if ([tier, lots, trades, symbolsMin, reward].some((n) => !Number.isFinite(n))) continue;
+    tiers.push({ tier, lots, trades, symbols: r[3], symbolsMin, reward });
+  }
+  return tiers.length === 4 ? tiers : null;
+}
+
+/** The live cycle's ladder from the public status, or null when the rules text is not available. */
+export function ladderOf(s: LotRewardsPublic | null | undefined): LadderTier[] | null {
+  return parseLadder(s?.rules?.md);
+}
+
 /* ── dates: one formatter for every surface ─────────────────────────────── */
 
 /** The server-time calendar date of a cycle instant ("YYYY-MM-DDT23:59:59+03:00" → that day), as a UTC noon Date. */
@@ -116,6 +163,10 @@ export type CycleDates = {
   window: string;
   /** "live 20 December – 9 January 2027" for metadata */
   metaLive: string;
+  /** calendar days in the window, inclusive (21) */
+  days: number;
+  /** "20 December – 9 January 2027 · 21 days" (the one-line window under a headline) */
+  windowBrief: string;
 };
 
 /** Every date string any surface shows, from the live cycle; null when the cycle's dates are unknown. */
@@ -124,6 +175,7 @@ export function formatCycleDates(cycle: LotRewardsCycle | null | undefined): Cyc
   const e = cycleDay(cycle?.end);
   if (!s || !e) return null;
   const pay = new Date(e.getTime() + 86_400_000);
+  const days = Math.round((e.getTime() - s.getTime()) / 86_400_000) + 1;
   const startLong = fmt(s, { day: 'numeric', month: 'long', year: 'numeric' });
   const endLong = fmt(e, { day: 'numeric', month: 'long', year: 'numeric' });
   const startShort = fmt(s, { day: 'numeric', month: 'long' });
@@ -142,6 +194,8 @@ export function formatCycleDates(cycle: LotRewardsCycle | null | undefined): Cyc
     span: `between ${startShort} and ${endShort}`,
     window: `${startLong}, 00:00:00 to ${endLong}, 23:59:59, server time (GMT+3)`,
     metaLive: `live ${startShort} – ${endLong}`,
+    days,
+    windowBrief: `${startShort} – ${endLong} · ${days} days`,
   };
 }
 

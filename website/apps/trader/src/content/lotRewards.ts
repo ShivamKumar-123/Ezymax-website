@@ -1,24 +1,34 @@
 /**
- * Lot Rewards — the rule constants that are identical across cycles (the frozen rules tag), and nothing else.
+ * Lot Rewards — the short copy and the rule summaries that are identical across cycles (the frozen rules tag), and
+ * nothing else.
  *
- * No cycle date lives here: the live cycle's dates, state and full rules text come from the growth service
- * (`GET /public/lot-rewards`, see lib/lotRewardsStatus.ts) and every surface formats them through
+ * No cycle date, tier reward, lot threshold or version lives here: the live cycle's dates, state and full rules
+ * text come from the growth service (`GET /public/lot-rewards`, see lib/lotRewardsStatus.ts); the ladder shown on
+ * every card is parsed from that published text (`parseLadder`) and every date is formatted through
  * `formatCycleDates`. Guaranteed-ladder language only: clients reach a tier and receive a credit — nothing here is
  * a competition.
  */
 
 export const LOT_REWARDS = {
-  poolCap: '$1,500',
   href: '/lot-rewards',
 } as const;
 
-/** The reward ladder, as published. Rewards are wallet credit in USD, step-down: the highest tier reached is paid. */
-export const TIERS = [
-  { tier: 1, lots: 2, trades: 3, symbols: '1 (any symbol)', reward: 14 },
-  { tier: 2, lots: 15, trades: 6, symbols: '2', reward: 107 },
-  { tier: 3, lots: 40, trades: 10, symbols: '3', reward: 287 },
-  { tier: 4, lots: 100, trades: 15, symbols: '3', reward: 717 },
-] as const;
+/** The card section's short copy: nothing longer than one line, nothing that explains mechanics. */
+export const COPY = {
+  eyebrow: 'Lot Rewards',
+  headline: ['Trade more.', 'Earn more.'],
+  /** when the live window is unknown (service and cache both unavailable) */
+  sublineFallback: 'Live now — every eligible client is in automatically.',
+  /** the public page's hero line */
+  pageLead: 'Every eligible client is in automatically. Reach a lot tier, get wallet credit.',
+  topTier: 'Top tier',
+  lotsLabel: 'Qualifying lots',
+  rewardLabel: 'Reward',
+  pills: ['Hold ≥ 30 min', 'FX majors count 100%', 'Paid to your wallet'],
+  cta: 'Open account',
+  rules: 'Full rules',
+  login: 'Log in',
+} as const;
 
 export const STEP_DOWN = 'You receive the highest tier you reach. Reaching 39 lots pays the 15-lot tier — nothing is all-or-nothing.';
 

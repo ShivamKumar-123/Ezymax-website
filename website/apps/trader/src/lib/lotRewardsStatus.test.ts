@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { formatCycleDates, getLotRewardsStatus, isLotRewardsOpen, navProps } from './lotRewardsStatus';
+import { formatCycleDates, getLotRewardsStatus, isLotRewardsOpen, ladderOf, navProps, parseLadder } from './lotRewardsStatus';
 import cycle2 from '@/test/fixtures/lot-rewards-cycle2.json';
 
 const status = (state: 'running' | 'closing' | 'closed_now' | 'closed', cycle = {}) => ({ state, closedNowAt: null, cycle, enrolled: null, day: null, updatedAt: null, rules: null });
@@ -42,6 +42,8 @@ describe('lotRewardsStatus', () => {
       span: 'between 20 December and 9 January',
       window: '20 December 2026, 00:00:00 to 9 January 2027, 23:59:59, server time (GMT+3)',
       metaLive: 'live 20 December – 9 January 2027',
+      days: 21,
+      windowBrief: '20 December – 9 January 2027 · 21 days',
     });
     expect(formatCycleDates(null)).toBeNull();
     expect(formatCycleDates({})).toBeNull();
@@ -49,6 +51,29 @@ describe('lotRewardsStatus', () => {
     expect(navProps(null)).toEqual({ open: true, note: 'Trade, reach a tier, get paid' });
     expect(navProps({ ...status('running', cycle2.cycle) })).toEqual({ open: true, note: 'Live until 9 Jan' });
     expect(navProps({ ...status('closed', cycle2.cycle) }).open).toBe(false);
+  });
+
+  it('reads the ladder from the published rules text and nowhere else', () => {
+    const ladder = parseLadder(cycle2.rules.md);
+    expect(ladder).toEqual([
+      { tier: 1, lots: 2, trades: 3, symbols: '1 (any symbol)', symbolsMin: 1, reward: 14 },
+      { tier: 2, lots: 15, trades: 6, symbols: '2', symbolsMin: 2, reward: 107 },
+      { tier: 3, lots: 40, trades: 10, symbols: '3', symbolsMin: 3, reward: 287 },
+      { tier: 4, lots: 100, trades: 15, symbols: '3', symbolsMin: 3, reward: 717 },
+    ]);
+    // a changed ladder in a later cycle's text is what the site shows, with no edit here
+    const md = cycle2.rules.md.replace('| 4 | 100 | 15 | 3 | $717 |', '| 4 | 120 | 15 | 3 | $1,250 |');
+    expect(parseLadder(md)?.[3]).toEqual({ tier: 4, lots: 120, trades: 15, symbols: '3', symbolsMin: 3, reward: 1250 });
+    expect(parseLadder('')).toBeNull();
+    expect(parseLadder(null)).toBeNull();
+    expect(parseLadder('| Tier | Lots |
+|---|---|
+| 1 | 2 |')).toBeNull();
+    expect(parseLadder(cycle2.rules.md.replace('| 3 | 40 | 10 | 3 | $287 |
+', ''))).toBeNull();
+    expect(ladderOf(null)).toBeNull();
+    expect(ladderOf(status('running', cycle2.cycle))).toBeNull();
+    expect(ladderOf(cycle2 as never)).toHaveLength(4);
   });
 
   it('serves the growth payload and writes the disk cache', async () => {

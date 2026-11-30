@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { LotRewardsPageView } from '@/components/lot-rewards/LotRewardsPageView';
 import { formatCycleDates, getLotRewardsStatus, isLotRewardsOpen } from '@/lib/lotRewardsStatus';
 
-const OG_IMAGE = { url: '/images/lot-rewards/og.png', width: 1200, height: 630, alt: 'Lot Rewards: trade, reach a tier, get paid. Four tiers from $14 to $717.' };
+const OG_IMAGE = { url: '/images/lot-rewards/og.png', width: 1200, height: 630, alt: 'Lot Rewards: trade more, earn more. Four tiers of wallet credit.' };
 
 /** Title and description follow the live cycle (dates from the growth service), never a literal. */
 export async function generateMetadata(): Promise<Metadata> {
