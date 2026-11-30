@@ -96,6 +96,23 @@ describe('TradingCompetitionBand', () => {
     expect(code).not.toMatch(/\d{1,2} (November|December|January)|2026-\d\d|2027-\d\d/);
   });
 
+  it('renders a prize image in a reserved 4:3 box, lazily, with the prize name as its alt text', () => {
+    const withImages = {
+      ...w1,
+      tiers: w1.tiers.map((t) => (t.depositUsd === 100 ? { ...t, prizes: t.prizes.map((p, i) => (i === 0 ? { ...p, image: '/api/prize-image/0123456789abcdef01234567' } : p)) } : t)),
+    } as CompetitionPublic;
+    const { container } = render(<TradingCompetitionBandView status={withImages} />);
+    const img = screen.getByTestId('prize-image-1');
+    expect(img.tagName).toBe('IMG');
+    expect(img).toHaveAttribute('alt', withImages.tiers[0]!.prizes[0]!.name);
+    expect(img).toHaveAttribute('loading', 'lazy');
+    expect(img.className).toContain('object-cover');
+    expect(img.closest('div')?.className).toContain('aspect-[4/3]');
+    // the second card has no image: the icon tile is the fallback
+    expect(screen.queryByTestId('prize-image-2')).toBeNull();
+    expect(container.querySelector('[data-testid="prize-card-2"] svg')).not.toBeNull();
+  });
+
   it('serves an uploaded prize image through the proxy and drops anything else', () => {
     expect(prizeImage('/images/competition/cruise.png')).toBe('/images/competition/cruise.png');
     expect(prizeImage('media:0123456789abcdef01234567')).toBe('/api/prize-image/0123456789abcdef01234567');
