@@ -510,7 +510,8 @@ pub async fn put_settings(State(st): State<AppState>, s: StaffCtx, Json(b): Json
                 clean.insert(k.clone(), json!(n));
             }
             "cashShare" | "splitShare" => {
-                let n = v.as_f64().filter(|n| (0.0..=1.0).contains(n)).ok_or_else(|| invalid(k, "0 to 1 (a share of the tier's fee revenue)."))?;
+                let field: &'static str = if k == "cashShare" { "cashShare" } else { "splitShare" };
+                let n = v.as_f64().filter(|n| (0.0..=1.0).contains(n)).ok_or_else(|| invalid(field, "0 to 1 (a share of the tier's fee revenue)."))?;
                 clean.insert(k.clone(), json!(n));
             }
             "positionShares" => {
