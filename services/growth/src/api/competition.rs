@@ -476,9 +476,12 @@ pub struct SettingsBody {
 /// it published; the runner applies these when it rolls. Audited.
 pub async fn put_settings(State(st): State<AppState>, s: StaffCtx, Json(b): Json<SettingsBody>) -> ApiResult<Json<Value>> {
     s.require(ROLES_WRITE)?;
-    let Some(o) = b.next.as_object() else { return Err(invalid("next", "An object.")) };
+    let o = match b.next.as_object() {
+        Some(o) => o.clone(),
+        None => return Err(invalid("next", "An object.")),
+    };
     let mut clean = serde_json::Map::new();
-    for (k, v) in o {
+    for (k, v) in &o {
         match k.as_str() {
             "depositTiers" => {
                 let a = v.as_array().ok_or_else(|| invalid("depositTiers", "A list of amounts."))?;
