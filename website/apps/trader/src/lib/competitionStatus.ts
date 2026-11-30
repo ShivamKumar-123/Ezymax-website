@@ -168,5 +168,5 @@ export function competitionDates(s: CompetitionPublic | null) {
   return formatCycleDates(s?.window);
 }
 
-/** "$1,000" */
+/** The deposit tier as the pills write it, grouped; the amount itself always comes from the payload. */
 export const usdTier = (n: number) => `$${n.toLocaleString('en-US')}`;

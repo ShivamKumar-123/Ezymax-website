@@ -37,7 +37,8 @@ describe('LotRewardsBand', () => {
     // the component itself types no reward, lot or version: the four numbers come from the fixture's rules text
     const src = readFileSync(path.join(__dirname, 'LotRewardsBand.tsx'), 'utf8') + readFileSync(path.join(__dirname, '../lot-rewards/TierCards.tsx'), 'utf8') + readFileSync(path.join(__dirname, '../../content/lotRewards.ts'), 'utf8');
     for (const t of ladder!) expect(src, `reward ${t.reward}`).not.toMatch(new RegExp(`\\$${t.reward}\\b`));
-    expect(src).not.toMatch(/\b(14|107|287|717)\b/);
+    // the rewards must not be typed as money anywhere; plain numbers in prose ("within 14 days") are fine
+    expect(src, 'no reward typed as money').not.toMatch(/\$\s?(14|107|287|717)\b/);
   });
 
   it('shows the eyebrow, headline, window line, pills and the two CTAs, and nothing longer', () => {

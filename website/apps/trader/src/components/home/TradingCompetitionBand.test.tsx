@@ -59,7 +59,9 @@ describe('TradingCompetitionBand', () => {
     unmount();
     const { container } = render(<TradingCompetitionBandView status={{ ...w1, window: {} }} />);
     expect(screen.getByText('Live now — rank by lots inside the window.')).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/\d{1,2} (November|December|January)|\d{4}/);
+    // textContent concatenates (a prize name ending in a number, then a position label), so the guard is
+    // on real date shapes, not on any four digits
+    expect(container.textContent).not.toMatch(/\d{1,2} (November|December|January)|\b20\d\d\b/);
   });
 
   it('renders the skeleton with three pill placeholders and reserved cards, and the cards skeleton without tiers', () => {
@@ -87,7 +89,8 @@ describe('TradingCompetitionBand', () => {
     const root = path.resolve(__dirname, '../..');
     const src = ['components/home/TradingCompetitionBand.tsx', 'components/competition/TierPicker.tsx', 'components/competition/PrizeCards.tsx', 'components/competition/CompetitionRulesView.tsx', 'content/competition.ts', 'lib/competitionStatus.ts'].map((f) => readFileSync(path.join(root, f), 'utf8')).join('\n');
     for (const n of [...names(w1, 100), ...names(w1, 300), ...names(w1, 1000)]) expect(src, n).not.toContain(n);
-    expect(src).not.toMatch(/\$ ?(100|300|1,000|1000)\b/);
-    expect(src).not.toMatch(/\d{1,2} (November|December|January)|2026-\d\d|2027-\d\d/);
+    const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');  // the guard is about what the page renders, not what a comment explains
+    expect(code).not.toMatch(/\$ ?(100|300|1,000|1000)\b/);
+    expect(code).not.toMatch(/\d{1,2} (November|December|January)|2026-\d\d|2027-\d\d/);
   });
 });

@@ -81,7 +81,7 @@ describe('/trade-to-win', () => {
     expect(screen.getByTestId('tier-cards-skeleton')).toBeInTheDocument();
     expect(screen.queryByTestId('ladder-shelf')).toBeNull();
     expect(screen.getAllByText('LIVE NOW').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('inside the window').length).toBe(0);
+    expect(screen.queryAllByText('inside the window')).toHaveLength(0);
   });
 
   it('builds metadata from the live cycle with a self-hosted social image, the /trade-to-win canonical and no reward literal', async () => {
