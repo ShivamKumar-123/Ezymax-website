@@ -50,7 +50,7 @@ fn row_json(r: &sqlx::postgres::PgRow) -> Value {
         "changedAt": r.get::<DateTime<Utc>, _>("changed_at"),
         "changedBy": r.get::<String, _>("changed_by"),
         "closedNowAt": r.get::<Option<DateTime<Utc>>, _>("closed_now_at"),
-        "window": r.get::<sqlx::types::Json<Value>, _>("window").0,
+        "window": r.get::<sqlx::types::Json<Value>, _>("wnd").0,
         "status": r.get::<sqlx::types::Json<Value>, _>("status").0,
         "pauseClearedAt": r.get::<Option<DateTime<Utc>>, _>("pause_cleared_at"),
         "pauseClearedBy": r.get::<Option<String>, _>("pause_cleared_by"),
@@ -60,7 +60,7 @@ fn row_json(r: &sqlx::postgres::PgRow) -> Value {
 
 async fn load(st: &AppState, tenant: &str) -> ApiResult<Value> {
     sqlx::query("INSERT INTO competitions (tenant) VALUES ($1) ON CONFLICT (tenant) DO NOTHING").bind(tenant).execute(&st.pool).await?;
-    let r = sqlx::query("SELECT tenant, state, changed_at, changed_by, closed_now_at, window, status, pause_cleared_at, pause_cleared_by, updated_at FROM competitions WHERE tenant = $1").bind(tenant).fetch_one(&st.pool).await?;
+    let r = sqlx::query("SELECT tenant, state, changed_at, changed_by, closed_now_at, wnd, status, pause_cleared_at, pause_cleared_by, updated_at FROM competitions WHERE tenant = $1").bind(tenant).fetch_one(&st.pool).await?;
     Ok(row_json(&r))
 }
 
@@ -302,7 +302,7 @@ pub async fn put_status(State(st): State<AppState>, Tenant(tenant): Tenant, Json
         if !w.is_object() {
             return Err(invalid("window", "An object."));
         }
-        sqlx::query("UPDATE competitions SET window = $2, updated_at = now() WHERE tenant = $1").bind(&tenant).bind(sqlx::types::Json(w)).execute(&mut *tx).await?;
+        sqlx::query("UPDATE competitions SET wnd = $2, updated_at = now() WHERE tenant = $1").bind(&tenant).bind(sqlx::types::Json(w)).execute(&mut *tx).await?;
     }
     if let Some(sv) = &b.status {
         if !sv.is_object() {

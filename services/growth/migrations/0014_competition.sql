@@ -8,7 +8,7 @@ CREATE TABLE competitions (
     changed_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     changed_by        TEXT NOT NULL DEFAULT 'system',
     closed_now_at     TIMESTAMPTZ,
-    window            JSONB NOT NULL DEFAULT '{}'::jsonb,   -- {n, start, end, rulesVersion, allowEarlyClose}
+    wnd               JSONB NOT NULL DEFAULT '{}'::jsonb,   -- the live window {n, start, end, rulesVersion, allowEarlyClose} ("window" is a reserved word)
     status            JSONB NOT NULL DEFAULT '{}'::jsonb,   -- the runner's feed (day, tiers[], leaderboard, paused, lastSuccessfulRun, ...)
     pause_cleared_at  TIMESTAMPTZ,
     pause_cleared_by  TEXT,
