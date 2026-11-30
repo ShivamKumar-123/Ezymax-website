@@ -1,4 +1,5 @@
-import { Clock, Globe2, Wallet } from 'lucide-react';
+import { Clock, Crown, Globe2, Rocket, TrendingUp, Wallet, Zap, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Reveal } from '@/components/ui/Section';
 import { PixelStat } from '@/components/motion/PixelStat';
 import { cn } from '@/lib/cn';
@@ -10,38 +11,58 @@ import type { LadderTier } from '@/lib/lotRewardsStatus';
  * typed here. The same cards open the homepage band and the public page's hero. Cards are not links; the CTA is.
  * The skeleton has the same footprint so the section never shifts while the status is fetched.
  *
- * Each card is a layered surface: a 1px gradient edge, a deep ink gradient, the tier numeral as a watermark, a
- * four-step rail that fills with the tier (the ladder in one glance), the lots, the reward as the largest element.
- * The top tier carries an ember edge, a halo and the gradient numeral.
+ * Each card is a layered surface: a 1px gradient edge, a deep ink gradient, an icon tile per step, a four-step
+ * rail that fills with the tier (the ladder in one glance), the tier numeral as a watermark, the lots, the reward
+ * as the largest element. The top tier carries an ember edge, a halo, a tab on its edge and the gradient numeral.
+ * `Surface` is the same layered panel for the page's other blocks.
  */
 const CARD_MIN_H = 'min-h-[16rem] sm:min-h-[18rem]';
 const EDGE = 'relative h-full rounded-3xl p-px transition-transform duration-500 ease-out';
-const EDGE_PLAIN = 'bg-[linear-gradient(160deg,rgba(255,255,255,0.16),rgba(255,255,255,0.05)_38%,rgba(255,255,255,0.03))] hover:-translate-y-1.5';
-const EDGE_TOP = 'bg-[conic-gradient(from_140deg_at_50%_50%,#ff5a1f,#ff8a3d_30%,rgba(255,255,255,0.16)_55%,#ff5a1f_100%)] shadow-[0_30px_90px_-40px_rgba(255,90,31,0.75)] hover:-translate-y-1.5';
-const SURFACE = cn('relative flex h-full flex-col overflow-hidden rounded-[23px] bg-[linear-gradient(180deg,#15151a_0%,#0b0b0e_100%)] p-5 sm:p-6', CARD_MIN_H);
+const EDGE_PLAIN = 'bg-[linear-gradient(160deg,rgba(255,255,255,0.16),rgba(255,255,255,0.05)_38%,rgba(255,255,255,0.03))]';
+const EDGE_TOP = 'bg-[conic-gradient(from_140deg_at_50%_50%,#ff5a1f,#ff8a3d_30%,rgba(255,255,255,0.16)_55%,#ff5a1f_100%)] shadow-[0_30px_90px_-40px_rgba(255,90,31,0.75)]';
+const SURFACE = 'relative flex h-full flex-col overflow-hidden rounded-[23px] bg-[linear-gradient(180deg,#15151a_0%,#0b0b0e_100%)]';
+
+/** The layered panel used for every block on the page: gradient edge, ink surface, top sheen. */
+export function Surface({ children, className, inner, as: Tag = 'div' }: { children: ReactNode; className?: string; inner?: string; as?: 'div' | 'article' | 'li' }) {
+  return (
+    <Tag className={cn(EDGE, EDGE_PLAIN, className)}>
+      <div className={cn(SURFACE, 'p-6 sm:p-8', inner)}>
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.25),transparent)]" />
+        {children}
+      </div>
+    </Tag>
+  );
+}
+
+/** One icon per ladder step, lowest to highest. */
+const TIER_ICONS: LucideIcon[] = [Zap, TrendingUp, Rocket, Crown];
 
 function symbolsLine(t: LadderTier): string {
   return `min ${t.trades} trades · ${t.symbolsMin} symbol${t.symbolsMin === 1 ? '' : 's'}`;
 }
 
-export function TierCard({ t, top, steps }: { t: LadderTier; top: boolean; steps: number }) {
+export function TierCard({ t, top, steps, index }: { t: LadderTier; top: boolean; steps: number; index: number }) {
+  const Icon = TIER_ICONS[Math.min(index, TIER_ICONS.length - 1)];
   return (
-    <div className={cn('group', EDGE, top ? EDGE_TOP : EDGE_PLAIN)}>
-      <div className={SURFACE} data-testid={`tier-card-${t.tier}`}>
-        {/* watermark numeral + sheen */}
-        <span aria-hidden className={cn('t-pixel pointer-events-none absolute right-4 top-3 select-none text-[4.6rem] leading-none transition-colors duration-500 sm:right-5 sm:text-[5.6rem]', top ? 'text-ember/[0.12] group-hover:text-ember/[0.2]' : 'text-white/[0.035] group-hover:text-white/[0.07]')}>
+    <div className={cn('group hover:-translate-y-1.5', EDGE, top ? EDGE_TOP : EDGE_PLAIN)}>
+      <div className={cn(SURFACE, 'p-5 sm:p-6', CARD_MIN_H)} data-testid={`tier-card-${t.tier}`}>
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.25),transparent)]" />
+        {/* watermark numeral, bottom right */}
+        <span aria-hidden className={cn('t-pixel pointer-events-none absolute -bottom-2 right-4 select-none text-[4.6rem] leading-none transition-colors duration-500 sm:text-[5.6rem]', top ? 'text-ember/[0.12] group-hover:text-ember/[0.2]' : 'text-white/[0.035] group-hover:text-white/[0.07]')}>
           {t.tier}
         </span>
-        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.25),transparent)]" />
         {top && <span aria-hidden className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-ember/20 blur-3xl" />}
+        {top && <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded-b-lg bg-ember px-3 py-1 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-ink shadow-[0_0_24px_rgba(255,90,31,0.5)] sm:text-[10px]">{COPY.topTier}</span>}
 
-        <div className="relative flex flex-wrap items-center justify-between gap-1.5">
+        <div className="relative flex items-center justify-between gap-2">
           <span className="inline-flex h-7 items-center gap-2 whitespace-nowrap rounded-full border border-line-2 bg-white/[0.03] px-2.5 text-[10px] font-medium uppercase tracking-[0.14em] text-fg-2 sm:text-[11px]">
             <span className={cn('h-1.5 w-1.5 rounded-full', top ? 'bg-ember shadow-[0_0_8px_#ff5a1f]' : 'bg-fg-3')} aria-hidden />
             Tier {t.tier}
           </span>
+          <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-xl border transition-colors duration-500', top ? 'border-ember/40 bg-ember-soft text-ember-2 shadow-[0_0_20px_rgba(255,90,31,0.25)]' : 'border-line bg-white/[0.04] text-fg-2 group-hover:border-line-2 group-hover:text-fg')} aria-hidden>
+            <Icon size={16} strokeWidth={1.8} />
+          </span>
         </div>
-        {top && <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded-b-lg bg-ember px-3 py-1 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-ink shadow-[0_0_24px_rgba(255,90,31,0.5)] sm:text-[10px]">{COPY.topTier}</span>}
 
         {/* the ladder rail: one segment per tier, filled up to this one */}
         <div className="relative mt-5 flex gap-1" aria-hidden>
@@ -72,7 +93,7 @@ export function TierCards({ tiers, className }: { tiers: LadderTier[]; className
       {tiers.map((t, i) => (
         <Reveal key={t.tier} as="li" delay={i * 0.08} className="flex">
           <div className="w-full">
-            <TierCard t={t} top={t.tier === last} steps={tiers.length} />
+            <TierCard t={t} top={t.tier === last} steps={tiers.length} index={i} />
           </div>
         </Reveal>
       ))}
@@ -85,9 +106,12 @@ export function TierCardsSkeleton({ className }: { className?: string }) {
   return (
     <ul className={cn('grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5', className)} data-testid="tier-cards-skeleton" aria-busy="true" aria-label="Reward tiers loading">
       {[1, 2, 3, 4].map((n) => (
-        <li key={n} className={cn(EDGE, EDGE_PLAIN, 'hover:translate-y-0')} aria-hidden>
-          <div className={cn(SURFACE, 'animate-pulse')}>
-            <span className="h-7 w-16 rounded-full bg-white/[0.06]" />
+        <li key={n} className={cn(EDGE, EDGE_PLAIN)} aria-hidden>
+          <div className={cn(SURFACE, 'animate-pulse p-5 sm:p-6', CARD_MIN_H)}>
+            <span className="flex items-center justify-between">
+              <span className="h-7 w-16 rounded-full bg-white/[0.06]" />
+              <span className="h-9 w-9 rounded-xl bg-white/[0.05]" />
+            </span>
             <span className="mt-5 h-1 w-full rounded-full bg-white/[0.05]" />
             <span className="mt-6 h-3 w-20 rounded bg-white/[0.05]" />
             <span className="mt-2 h-8 w-12 rounded bg-white/[0.07]" />
